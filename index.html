@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Surface Anatomy Probe 3D — ระบบสำรวจกายวิภาคพื้นผิว 55 โซน</title>
+  <meta name="description" content="เว็บแอปสำรวจกายวิภาคพื้นผิว 3D แบบอินเทอร์แอกทีฟ 55 โซน รองรับโมเดล GLB/GLTF/VRM พร้อมระบบปรับเทียบโครงกระดูกและพื้นหลังโทนมืด 60fps" />
+
+  <!-- Google Fonts: Prompt (Thai) + Inter (Medical English) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <!-- Three.js r170 ES Modules Import Map (Zero Build Step, GitHub Pages Ready) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+
+  <!-- GPU-Composited Dark Background Studio Layers -->
+  <div id="bg-base" class="bg-layer"></div>
+  <div id="bg-custom" class="bg-layer"></div>
+  <div id="bg-vignette" class="bg-layer"></div>
+  <div id="bg-pattern" class="bg-layer"></div>
+
+  <!-- 3D Interactive Viewport -->
+  <div id="canvas-wrap"></div>
+
+  <!-- 2D Projected Landmarks + SVG Leader Lines -->
+  <svg id="landmarks-lines" class="hidden" aria-hidden="true"></svg>
+  <div id="landmarks-layer" class="hidden"></div>
+
+  <!-- Hidden File Inputs -->
+  <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
+  <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
+
+  <!-- Top Single-Row Compact Glass Action Bar -->
+  <header class="top-header">
+    <nav class="top-bar glass-surface" aria-label="เครื่องมือหลัก">
+      <button id="btn-upload" type="button" class="top-btn is-primary">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>โหลด .glb</span>
+      </button>
+
+      <button id="btn-xray-clothes" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+        </svg>
+        <span>โปร่งชุด</span>
+      </button>
+
+      <button id="btn-landmarks" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2" />
+        </svg>
+        <span>จุดอ้างอิง</span>
+      </button>
+
+      <button id="btn-atlas" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        <span>สารบัญ</span>
+      </button>
+
+      <button id="btn-quiz" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
+        </svg>
+        <span>ควิซ</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Manual Calibration Banner (2-Tap / 4-Tap) -->
+  <div id="calib-banner" class="floating-banner hidden">
+    <div class="banner-card is-sky glass-surface">
+      <div class="banner-head">
+        <span id="calib-step-badge" class="banner-kicker is-sky">ตั้งจุด 2 คลิก • ขั้นตอน 1/2</span>
+        <button id="btn-calib-cancel" type="button" class="mini-link-btn">ยกเลิก</button>
+      </div>
+      <div id="calib-step-text" class="banner-title">แตะที่ "ฐานคอ (แอ่งไหปลาร้า)" บนตัวโมเดล</div>
+      <div class="banner-sub">หมุน/ซูมก่อนแตะได้ — ระบบจะล็อกและบันทึกให้โมเดลนี้โดยอัตโนมัติ</div>
+    </div>
+  </div>
+
+  <!-- Enhanced Quiz Mode Prompt Banner -->
+  <div id="quiz-banner" class="floating-banner hidden">
+    <div class="banner-card glass-surface">
+      <div class="banner-head">
+        <span class="banner-kicker">โหมดควิซกายวิภาค</span>
+        <div class="quiz-stats-row">
+          <span class="stat-chip is-green">คะแนน: <b id="quiz-score">0</b></span>
+          <span class="stat-chip is-amber">ติดกัน: <b id="quiz-streak">0</b></span>
+          <span class="stat-chip">สถิติ: <b id="quiz-best">0</b></span>
+          <span class="stat-chip">แม่นยำ: <b id="quiz-acc">100%</b></span>
+        </div>
+      </div>
+
+      <div id="quiz-cat-bar" class="quiz-cats"></div>
+      <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
+
+      <div class="quiz-footer">
+        <span id="quiz-feedback" class="quiz-feedback">แตะบนตัวโมเดลเพื่อตอบ</span>
+        <div class="quiz-actions">
+          <button id="btn-quiz-detail" type="button" class="mini-link-btn hidden">ดูข้อมูล</button>
+          <button id="btn-quiz-hint" type="button" class="mini-link-btn is-accent">ดูเฉลย</button>
+          <button id="btn-quiz-skip" type="button" class="mini-link-btn">ข้าม</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Searchable 55-Zone Anatomy Atlas Drawer -->
+  <section id="atlas-panel" class="atlas-drawer glass-surface hidden" aria-label="สารบัญกายวิภาค 55 โซน">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker">Clinical Surface Atlas</div>
+        <div class="drawer-title">สารบัญกายวิภาค 55 โซน (<span id="atlas-result-count">55 โซน</span>)</div>
+      </div>
+      <button id="btn-atlas-close" type="button" class="icon-close-btn" aria-label="ปิดสารบัญ">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <input id="atlas-search" type="search" class="atlas-search" placeholder="ค้นหา เช่น ไส้ติ่ง, หัวใจ, PMI, L4, Sciatic, ไต..." />
+    <div id="atlas-cats" class="atlas-cats"></div>
+    <div id="atlas-list" class="atlas-list custom-scroll"></div>
+  </section>
+
+  <!-- Quick Camera Views Strip -->
+  <aside class="cam-strip glass-surface" aria-label="มุมกล้องด่วน">
+    <button type="button" class="cam-btn" data-cam-view="front" title="ด้านหน้า">หน้า</button>
+    <button type="button" class="cam-btn" data-cam-view="back" title="ด้านหลัง">หลัง</button>
+    <button type="button" class="cam-btn" data-cam-view="left" title="ข้างซ้าย">ซ้าย</button>
+    <button type="button" class="cam-btn" data-cam-view="right" title="ข้างขวา">ขวา</button>
+    <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง">รี</button>
+  </aside>
+
+  <!-- Bottom-Left: Saved Models (IndexedDB) -->
+  <div class="bottom-left-wrap">
+    <div id="saved-models-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">IndexedDB Local Cache</div>
+          <div class="drawer-title">โมเดลที่บันทึกในเครื่อง</div>
+        </div>
+      </div>
+      <div id="saved-models-list" class="saved-models-list custom-scroll"></div>
+      <div class="calib-btn-grid">
+        <button id="btn-saved-upload" type="button" class="action-btn is-accent">+ เพิ่มไฟล์ .glb</button>
+        <button id="btn-saved-demo" type="button" class="action-btn is-subtle">หุ่นตัวอย่าง</button>
+      </div>
+    </div>
+
+    <button id="btn-saved-models" type="button" class="floating-pill glass-surface">
+      <span>โมเดลที่จำไว้</span>
+      <span id="saved-models-count" class="pill-count">0</span>
+    </button>
+  </div>
+
+  <!-- Bottom-Right: Dark Background Studio + Precision Calibration & Layers -->
+  <div class="bottom-right-wrap">
+    <!-- Dark Background Studio Drawer -->
+    <div id="bg-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">Dark Studio Atmosphere</div>
+          <div class="drawer-title">พื้นหลังโทนมืด &amp; ความลื่น</div>
+        </div>
+        <button id="btn-bg-close" type="button" class="icon-close-btn" aria-label="ปิด">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div>
+        <div class="section-label"><span>ธีมสีโทนมืด</span></div>
+        <div id="bg-theme-grid" class="bg-theme-grid"></div>
+      </div>
+
+      <div>
+        <div class="section-label">
+          <span>ลวดลายพื้นหลัง (GPU)</span>
+          <span id="bg-pattern-opacity-val" class="mono-val">45%</span>
+        </div>
+        <div id="bg-pattern-grid" class="seg-grid cols-5" style="margin-bottom:6px"></div>
+        <input id="bg-pattern-opacity" type="range" min="0" max="100" step="5" value="45" class="range-input" />
+      </div>
+
+      <div>
+        <div class="section-label"><span>แท่นพื้น 3D</span></div>
+        <div class="seg-grid cols-3">
+          <button type="button" class="seg-btn" data-floor-style="rings">วงแหวน</button>
+          <button type="button" class="seg-btn" data-floor-style="grid">กริด 3D</button>
+          <button type="button" class="seg-btn" data-floor-style="minimal">มินิมอล</button>
+        </div>
+      </div>
+
+      <button id="btn-bg-sync-lights" type="button" class="toggle-row">
+        <span>ซิงก์แสง Rim Light กับธีม</span>
+        <span id="bg-sync-indicator" class="toggle-pill is-on">เปิด</span>
+      </button>
+
+      <div>
+        <div class="section-label"><span>ภาพพื้นหลังของตัวเอง</span></div>
+        <button id="btn-bg-upload" type="button" class="action-btn is-subtle" style="width:100%">อัปโหลดรูปภาพพื้นหลัง (.jpg/.png)</button>
+        <div id="bg-custom-controls" class="custom-bg-box hidden" style="margin-top:6px">
+          <div class="section-label" style="margin-bottom:0">
+            <span id="bg-custom-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:165px">Custom</span>
+            <button id="btn-bg-clear-img" type="button" class="mini-link-btn is-accent">ลบรูป</button>
+          </div>
+          <div>
+            <div class="section-label"><span>ความมืดทับภาพ (Dim)</span><span id="bg-dim-val" class="mono-val">65%</span></div>
+            <input id="bg-dim-slider" type="range" min="25" max="92" step="1" value="65" class="range-input" />
+          </div>
+          <div>
+            <div class="section-label"><span>ความเบลอ (Blur)</span><span id="bg-blur-val" class="mono-val">4px</span></div>
+            <input id="bg-blur-slider" type="range" min="0" max="16" step="1" value="4" class="range-input" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>โหมดความลื่นไหล (FPS)</span></div>
+        <div class="seg-grid cols-3">
+          <button type="button" class="seg-btn" data-perf-mode="auto">อัตโนมัติ</button>
+          <button type="button" class="seg-btn" data-perf-mode="high">คมชัดสูง</button>
+          <button type="button" class="seg-btn" data-perf-mode="lite">ลื่นพิเศษ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Calibration & Mesh Layer Inspector Drawer -->
+    <div id="offset-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div style="min-width:0">
+          <div class="drawer-kicker">Precision Calibration</div>
+          <div id="calib-status" class="drawer-status">Ready</div>
+        </div>
+        <button id="btn-offset-reset" type="button" class="mini-link-btn is-accent">รีเซ็ต</button>
+      </div>
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn is-active" data-calib-tab="calib">ปรับตำแหน่ง</button>
+        <button type="button" class="tab-btn" data-calib-tab="layers">เลเยอร์ชุด</button>
+      </div>
+
+      <!-- Tab 1: Calibration Controls -->
+      <div id="tab-calib-body" style="display:flex;flex-direction:column;gap:9px">
+        <div class="calib-btn-grid">
+          <button id="btn-two-tap" type="button" class="action-btn">ตั้งจุด 2 คลิก</button>
+          <button id="btn-four-tap" type="button" class="action-btn is-accent">ตั้งละเอียด 4 คลิก</button>
+        </div>
+
+        <div>
+          <div class="section-label"><span>สัดส่วนอ้างอิงพื้นฐาน</span></div>
+          <div class="seg-grid cols-2">
+            <button id="btn-preset-anime" type="button" class="seg-btn is-active">Anime / เกม</button>
+            <button id="btn-preset-real" type="button" class="seg-btn">มนุษย์จริง</button>
+          </div>
+        </div>
+
+        <button id="btn-toggle-guides" type="button" class="toggle-row">
+          <span>เส้นแบ่งโซน 3D (Rings + Grid)</span>
+          <span id="guide-pill-indicator" class="toggle-pill">ปิด</span>
+        </button>
+
+        <div id="guide-legend" class="guide-legend hidden">
+          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>ฐานคอ</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>ลิ้นปี่ (Xiphoid)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>สะดือ / เส้นท้อง</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#34d399"></span>หัวหน่าว</span>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>เลื่อนขึ้น-ลง</span>
+            <span id="offset-val" class="mono-val">0.0 cm</span>
+          </div>
+          <input id="offset-slider" type="range" min="-0.12" max="0.12" step="0.005" value="0" class="range-input" />
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>ยืด-หดช่วงลำตัว</span>
+            <span id="scale-val" class="mono-val">1.00×</span>
+          </div>
+          <input id="scale-slider" type="range" min="0.78" max="1.28" step="0.01" value="1" class="range-input" />
+        </div>
+      </div>
+
+      <!-- Tab 2: Mesh Layer Inspector -->
+      <div id="tab-layers-body" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <div>
+          <div class="section-label">
+            <span>ความทึบของชุด (โหมดโปร่ง)</span>
+            <span id="clothes-opacity-val" class="mono-val">22%</span>
+          </div>
+          <input id="clothes-opacity-slider" type="range" min="5" max="85" step="1" value="22" class="range-input" />
+        </div>
+        <div class="section-label" style="margin-bottom:0">
+          <span>รายการ Mesh ในโมเดล</span>
+          <button id="btn-layer-reset" type="button" class="mini-link-btn">ค่าอัตโนมัติ</button>
+        </div>
+        <div id="layer-mesh-list" class="layer-list custom-scroll"></div>
+      </div>
+    </div>
+
+    <div class="pill-btn-row">
+      <button id="btn-bg-toggle" type="button" class="floating-pill glass-surface" title="เปลี่ยนพื้นหลังและธีมมืด">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span>พื้นหลัง</span>
+      </button>
+
+      <button id="btn-offset-toggle" type="button" class="floating-pill glass-surface" title="ปรับตำแหน่งกายวิภาคและเลเยอร์">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+        </svg>
+        <span>ปรับระดับ</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Anatomical Info Card -->
+  <section id="info-card" class="card-hidden" aria-label="ข้อมูลกายวิภาคจุดที่เลือก">
+    <div class="info-card-inner glass-surface">
+      <div class="info-card-head">
+        <div class="drag-handle"></div>
+        <div class="info-head-row">
+          <div style="min-width:0">
+            <div class="badge-row">
+              <span id="card-orientation-badge" class="badge is-orient">ด้านหน้า • แนวกึ่งกลาง</span>
+              <span id="card-level-badge" class="badge is-level">ระดับ T4–T5</span>
+              <span id="card-depth-badge" class="badge is-depth">พื้นผิวตรงจุด</span>
+            </div>
+            <h2 id="card-title-th" class="info-title-th">ลิ้นปี่</h2>
+            <p id="card-title-en" class="info-title-en">Epigastric Region</p>
+          </div>
+          <button id="btn-close-card" type="button" class="icon-close-btn" aria-label="ปิด">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="info-card-body custom-scroll">
+        <div class="clinical-box">
+          <div class="clinical-label">กระดูกและจุดคลำอ้างอิง (Bones &amp; Landmarks)</div>
+          <div id="card-bones" class="clinical-text">-</div>
+        </div>
+        <div class="clinical-box">
+          <div class="clinical-label">กล้ามเนื้อ (Muscles)</div>
+          <div id="card-muscles" class="clinical-text">-</div>
+        </div>
+        <div class="clinical-box">
+          <div class="clinical-label is-accent">อวัยวะ หลอดเลือด และเส้นประสาทใต้จุดนี้ (Underlying Structures)</div>
+          <div id="card-organs" class="clinical-text is-bold">-</div>
+        </div>
+        <div class="pearl-box">
+          <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
+          <div><strong style="color:var(--accent-text)">Clinical Pearl: </strong><span id="card-pearl">-</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Initial Welcome Overlay -->
+  <div id="welcome-overlay" class="welcome-overlay">
+    <div class="welcome-card glass-surface">
+      <div class="welcome-icon">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
+        </svg>
+      </div>
+      <h1>Surface Anatomy Probe 3D</h1>
+      <p class="welcome-desc">
+        สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> บนโมเดล 3D ทุกตัว พร้อมระบบ Skin-Weight + Silhouette Fit ที่แม่นยำ โหมดปรับจุด 2/4 คลิก และพื้นหลังโทนมืดลื่นไหล 60fps
+      </p>
+      <div class="welcome-actions">
+        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์โมเดล (.glb / .gltf)</button>
+        <button id="btn-welcome-demo" type="button" class="btn-hero-secondary">ลองเล่นด้วยหุ่นตัวอย่างก่อน</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast glass-surface" role="status" aria-live="polite">แจ้งเตือน</div>
+
+  <!-- Modular ES App Entry -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

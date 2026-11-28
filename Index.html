@@ -1,143 +1,20 @@
 <!DOCTYPE html>
 <html lang="th" class="dark">
 <head>
-  <script>
-window.addEventListener('load', () => {
-  const DB_NAME = 'AnatomyProbeSavedModels', STORE = 'models';
-  let isAutoLoading = false;
-
-  const openDB = () => new Promise((res, rej) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'name' });
-    req.onsuccess = () => res(req.result);
-    req.onerror = () => rej(req.error);
-  });
-
-  const saveModel = async (file) => {
-    const data = await file.arrayBuffer();
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put({ name: file.name, data, lastUsed: Date.now() });
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-    });
-  };
-
-  const getAllModels = async () => {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
-      req.onsuccess = () => res((req.result || []).sort((a, b) => b.lastUsed - a.lastUsed));
-      req.onerror = () => rej(req.error);
-    });
-  };
-
-  const deleteModel = async (name) => {
-    const db = await openDB();
-    return new Promise((res, rej) => {
-      const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(name);
-      tx.oncomplete = () => res();
-      tx.onerror = () => rej(tx.error);
-    });
-  };
-
-  const fileInput = document.querySelector('input[type="file"]');
-  if (!fileInput) return;
-
-  const loadIntoApp = async (rec) => {
-    const file = new File([rec.data], rec.name, { type: 'model/gltf-binary' });
-    const dt = new DataTransfer();
-    dt.items.add(file);
-    isAutoLoading = true;
-    fileInput.files = dt.files;
-    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
-    isAutoLoading = false;
-    const db = await openDB();
-    db.transaction(STORE, 'readwrite').objectStore(STORE).put({ ...rec, lastUsed: Date.now() });
-  };
-
-  const wrap = document.createElement('div');
-  wrap.className = 'fixed bottom-3 left-3 z-20 flex flex-col items-start gap-1.5';
-  wrap.innerHTML = `
-    <div id="saved-models-panel" class="hidden glass-surface border border-white/10 rounded-xl p-2 shadow-xl w-52 max-h-56 overflow-y-auto space-y-1"></div>
-    <button id="btn-saved-models" class="glass-surface border border-white/10 hover:border-rose-500/40 rounded-full px-3 py-1.5 text-[11px] text-zinc-300 hover:text-white shadow-lg flex items-center gap-1.5 transition">
-      <span>โมเดลที่จำไว้</span>
-      <span id="saved-models-count" class="px-1.5 py-0.5 rounded-full bg-rose-500/25 text-rose-300 text-[10px] font-semibold">0</span>
-    </button>
-  `;
-  document.body.appendChild(wrap);
-
-  const panel = wrap.querySelector('#saved-models-panel');
-  const countEl = wrap.querySelector('#saved-models-count');
-  wrap.querySelector('#btn-saved-models').addEventListener('click', () => panel.classList.toggle('hidden'));
-
-  const refreshUI = async () => {
-    const list = await getAllModels();
-    countEl.textContent = list.length;
-    panel.innerHTML = list.length ? '' : '<div class="text-[11px] text-zinc-400 px-2 py-1">ยังไม่มีโมเดลที่จำไว้</div>';
-    list.forEach((rec) => {
-      const row = document.createElement('div');
-      row.className = 'flex items-center justify-between gap-1 rounded-lg bg-white/5 hover:bg-white/10 px-2 py-1.5';
-      const btn = document.createElement('button');
-      btn.className = 'text-[11px] text-zinc-100 truncate text-left flex-1';
-      btn.textContent = rec.name.replace(/\.(glb|gltf)$/i, '');
-      btn.onclick = async () => { panel.classList.add('hidden'); await loadIntoApp(rec); await refreshUI(); };
-      const del = document.createElement('button');
-      del.className = 'text-[11px] text-zinc-400 hover:text-rose-400 px-1 shrink-0';
-      del.textContent = '✕';
-      del.onclick = async (e) => { e.stopPropagation(); await deleteModel(rec.name); await refreshUI(); };
-      row.append(btn, del);
-      panel.appendChild(row);
-    });
-    return list;
-  };
-
-  fileInput.addEventListener('change', async (e) => {
-    if (isAutoLoading) return;
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    await saveModel(file);
-    await refreshUI();
-  }, { capture: true });
-
-  setTimeout(async () => {
-    const list = await refreshUI();
-    if (list.length > 0) await loadIntoApp(list[0]);
-  }, 350);
-});
-</script>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Surface Anatomy Probe 3D</title>
-
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Prompt', 'Inter', 'sans-serif'],
-            mono: ['Inter', 'monospace'],
-          },
-          colors: {
-            obsidian: '#0b090e',
-            crimson: '#f43f5e',
-          }
-        }
-      }
-    };
-  </script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Surface Anatomy Probe 3D — ระบบสำรวจกายวิภาคพื้นผิว 55 โซน</title>
+  <meta name="description" content="เว็บแอปสำรวจกายวิภาคพื้นผิว 3D แบบอินเทอร์แอกทีฟ 55 โซน รองรับโมเดล GLB/GLTF/VRM พร้อมระบบปรับเทียบโครงกระดูกและพื้นหลังโทนมืด 60fps" />
 
   <!-- Google Fonts: Prompt (Thai) + Inter (Medical English) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Three.js r170 ES Modules -->
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <!-- Three.js r170 ES Modules Import Map (Zero Build Step, GitHub Pages Ready) -->
   <script type="importmap">
     {
       "imports": {
@@ -146,2921 +23,391 @@ window.addEventListener('load', () => {
       }
     }
   </script>
-
-  <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #0b090e;
-      -webkit-tap-highlight-color: transparent;
-      user-select: none;
-    }
-
-    #canvas-wrap {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-      background: radial-gradient(circle at 50% 42%, #1d1322 0%, #0b090e 76%);
-    }
-
-    .glass-surface {
-      background: rgba(14, 11, 19, 0.85);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-    }
-
-    /* Projected Landmark Pills */
-    .landmark-dot {
-      position: absolute;
-      transform: translate(-50%, -50%);
-      pointer-events: auto;
-      cursor: pointer;
-      transition: transform 0.14s ease, opacity 0.18s ease;
-      will-change: left, top, opacity;
-      white-space: nowrap;
-    }
-    .landmark-dot:hover {
-      transform: translate(-50%, -50%) scale(1.08);
-      z-index: 35;
-    }
-
-    @keyframes softPing {
-      0% { transform: scale(1); opacity: 0.85; }
-      100% { transform: scale(2.2); opacity: 0; }
-    }
-    .dot-ping {
-      animation: softPing 2s cubic-bezier(0, 0, 0.2, 1) infinite;
-    }
-
-    /* Bottom Info Card Slide Animation */
-    #info-card {
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-    }
-    #info-card.card-hidden {
-      transform: translateY(calc(100% + 28px));
-      opacity: 0;
-      pointer-events: none;
-    }
-    #info-card.card-visible {
-      transform: translateY(0);
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    /* Thin Custom Scrollbar */
-    .custom-scroll::-webkit-scrollbar {
-      width: 4px;
-    }
-    .custom-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    .custom-scroll::-webkit-scrollbar-thumb {
-      background: rgba(244, 63, 94, 0.35);
-      border-radius: 9999px;
-    }
-  </style>
 </head>
-<body class="bg-obsidian text-zinc-100 font-sans antialiased">
+<body>
+
+  <!-- GPU-Composited Dark Background Studio Layers -->
+  <div id="bg-base" class="bg-layer"></div>
+  <div id="bg-custom" class="bg-layer"></div>
+  <div id="bg-vignette" class="bg-layer"></div>
+  <div id="bg-pattern" class="bg-layer"></div>
 
   <!-- 3D Interactive Viewport -->
   <div id="canvas-wrap"></div>
 
-  <!-- 2D Projected Non-Overlapping Landmarks Layer -->
-  <div id="landmarks-layer" class="fixed inset-0 pointer-events-none overflow-hidden z-10 hidden"></div>
+  <!-- 2D Projected Landmarks + SVG Leader Lines -->
+  <svg id="landmarks-lines" class="hidden" aria-hidden="true"></svg>
+  <div id="landmarks-layer" class="hidden"></div>
 
-  <!-- Hidden GLB/GLTF File Picker -->
+  <!-- Hidden File Inputs -->
   <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
+  <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
 
-  <!-- Top Single-Row Compact Glass Action Bar (360px+ Safe, Zero Clipping) -->
-  <header class="fixed top-0 left-0 right-0 z-20 px-2 pt-2.5 sm:px-3 sm:pt-3 flex justify-center pointer-events-none">
-    <div class="glass-surface border border-white/10 rounded-2xl p-1 shadow-2xl w-full max-w-[420px] grid grid-cols-4 gap-1 pointer-events-auto">
-      <!-- Upload GLB -->
-      <button id="btn-upload" class="flex items-center justify-center gap-1 px-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 active:scale-95 text-white text-[11px] sm:text-xs font-semibold shadow-md shadow-rose-500/25 transition whitespace-nowrap">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+  <!-- Top Single-Row Compact Glass Action Bar -->
+  <header class="top-header">
+    <nav class="top-bar glass-surface" aria-label="เครื่องมือหลัก">
+      <button id="btn-upload" type="button" class="top-btn is-primary">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
         </svg>
         <span>โหลด .glb</span>
       </button>
 
-      <!-- Toggle X-Ray Clothes -->
-      <button id="btn-xray-clothes" class="flex items-center justify-center gap-1 px-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] sm:text-xs font-medium transition border border-transparent whitespace-nowrap">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <button id="btn-xray-clothes" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
         </svg>
         <span>โปร่งชุด</span>
       </button>
 
-      <!-- Toggle Reference Landmarks -->
-      <button id="btn-landmarks" class="flex items-center justify-center gap-1 px-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] sm:text-xs font-medium transition border border-transparent whitespace-nowrap">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <button id="btn-landmarks" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2" />
         </svg>
         <span>จุดอ้างอิง</span>
       </button>
 
-      <!-- Toggle Quiz Mode -->
-      <button id="btn-quiz" class="flex items-center justify-center gap-1 px-1 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-200 text-[11px] sm:text-xs font-medium transition border border-transparent whitespace-nowrap">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <button id="btn-atlas" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+        </svg>
+        <span>สารบัญ</span>
+      </button>
+
+      <button id="btn-quiz" type="button" class="top-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9 5.25h.008v.008H12v-.008z" />
         </svg>
         <span>ควิซ</span>
       </button>
-    </div>
+    </nav>
   </header>
 
-  <!-- 2-Tap Manual Calibration Banner -->
-  <div id="calib-banner" class="fixed top-14 left-1/2 -translate-x-1/2 z-30 w-[94vw] max-w-md hidden">
-    <div class="glass-surface border border-sky-400/50 rounded-2xl px-3.5 py-2.5 shadow-2xl">
-      <div class="flex items-center justify-between gap-2 mb-1">
-        <span id="calib-step-badge" class="text-[10.5px] font-semibold uppercase tracking-wider text-sky-300">ตั้งจุด 2 คลิก • ขั้นตอน 1/2</span>
-        <button id="btn-calib-cancel" class="text-[11px] text-zinc-400 hover:text-white px-2 py-0.5 rounded-lg bg-white/5">ยกเลิก</button>
+  <!-- Manual Calibration Banner (2-Tap / 4-Tap) -->
+  <div id="calib-banner" class="floating-banner hidden">
+    <div class="banner-card is-sky glass-surface">
+      <div class="banner-head">
+        <span id="calib-step-badge" class="banner-kicker is-sky">ตั้งจุด 2 คลิก • ขั้นตอน 1/2</span>
+        <button id="btn-calib-cancel" type="button" class="mini-link-btn">ยกเลิก</button>
       </div>
-      <div id="calib-step-text" class="text-xs sm:text-sm font-semibold text-white">
-        แตะที่ "ฐานคอ (แอ่งไหปลาร้า)" บนตัวโมเดล
-      </div>
-      <div class="text-[11px] text-zinc-400 mt-0.5">หมุน/ซูมก่อนแตะได้ — ระบบจะล็อกแนวลำตัวให้แม่นยำทันที</div>
+      <div id="calib-step-text" class="banner-title">แตะที่ "ฐานคอ (แอ่งไหปลาร้า)" บนตัวโมเดล</div>
+      <div class="banner-sub">หมุน/ซูมก่อนแตะได้ — ระบบจะล็อกและบันทึกให้โมเดลนี้โดยอัตโนมัติ</div>
     </div>
   </div>
 
-  <!-- Quiz Mode Prompt Banner -->
-  <div id="quiz-banner" class="fixed top-14 left-1/2 -translate-x-1/2 z-20 w-[94vw] max-w-md hidden">
-    <div class="glass-surface border border-rose-500/40 rounded-2xl px-3.5 py-2.5 shadow-2xl">
-      <div class="flex items-center justify-between gap-2 mb-1">
-        <span class="text-[10.5px] font-semibold uppercase tracking-wider text-rose-400">โหมดควิซกายวิภาคพื้นผิว</span>
-        <div class="flex items-center gap-1.5 text-[10.5px]">
-          <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-medium">
-            คะแนน: <b id="quiz-score">0</b>
-          </span>
-          <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium">
-            ต่อเนื่อง: <b id="quiz-streak">0</b>
-          </span>
+  <!-- Enhanced Quiz Mode Prompt Banner -->
+  <div id="quiz-banner" class="floating-banner hidden">
+    <div class="banner-card glass-surface">
+      <div class="banner-head">
+        <span class="banner-kicker">โหมดควิซกายวิภาค</span>
+        <div class="quiz-stats-row">
+          <span class="stat-chip is-green">คะแนน: <b id="quiz-score">0</b></span>
+          <span class="stat-chip is-amber">ติดกัน: <b id="quiz-streak">0</b></span>
+          <span class="stat-chip">สถิติ: <b id="quiz-best">0</b></span>
+          <span class="stat-chip">แม่นยำ: <b id="quiz-acc">100%</b></span>
         </div>
       </div>
-      <div id="quiz-prompt" class="text-xs sm:text-sm font-semibold text-white leading-snug">
-        ลองจิ้ม: ลิ้นปี่ (Epigastric Region)
-      </div>
-      <div class="flex items-center justify-between mt-1.5 gap-2">
-        <span id="quiz-feedback" class="text-[11px] text-zinc-400">แตะบนตัวโมเดลเพื่อตอบ (หมุนดูหน้า-หลังได้)</span>
-        <button id="btn-quiz-skip" class="text-[11px] text-rose-300 hover:text-white underline shrink-0">ข้ามข้อนี้</button>
+
+      <div id="quiz-cat-bar" class="quiz-cats"></div>
+      <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
+
+      <div class="quiz-footer">
+        <span id="quiz-feedback" class="quiz-feedback">แตะบนตัวโมเดลเพื่อตอบ</span>
+        <div class="quiz-actions">
+          <button id="btn-quiz-detail" type="button" class="mini-link-btn hidden">ดูข้อมูล</button>
+          <button id="btn-quiz-hint" type="button" class="mini-link-btn is-accent">ดูเฉลย</button>
+          <button id="btn-quiz-skip" type="button" class="mini-link-btn">ข้าม</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Calibration Drawer & Floating Pill (Bottom-Right) -->
-  <div id="offset-pill-wrap" class="fixed bottom-3 right-2.5 sm:right-3 z-20 flex flex-col items-end gap-1.5">
-    <div id="offset-panel" class="hidden glass-surface border border-white/15 rounded-2xl p-3 shadow-2xl w-64 max-h-[65vh] overflow-y-auto custom-scroll space-y-2.5">
-      <!-- Engine Status Header -->
-      <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
-        <div class="min-w-0">
-          <div class="text-[9.5px] uppercase tracking-wider text-zinc-500 font-semibold">Calibration Mode</div>
-          <div id="calib-status" class="text-[11px] text-emerald-400 font-semibold truncate">Ready</div>
-        </div>
-        <button id="btn-offset-reset" class="text-[10.5px] px-2 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition shrink-0">
-          รีเซ็ต
-        </button>
+  <!-- Searchable 55-Zone Anatomy Atlas Drawer -->
+  <section id="atlas-panel" class="atlas-drawer glass-surface hidden" aria-label="สารบัญกายวิภาค 55 โซน">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker">Clinical Surface Atlas</div>
+        <div class="drawer-title">สารบัญกายวิภาค 55 โซน (<span id="atlas-result-count">55 โซน</span>)</div>
       </div>
-
-      <!-- 2-Tap Interactive Manual Calibration -->
-      <button id="btn-two-tap" class="w-full py-2 px-2.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition">
-        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      <button id="btn-atlas-close" type="button" class="icon-close-btn" aria-label="ปิดสารบัญ">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
-        <span>ตั้งจุด 2 คลิกบนโมเดล</span>
       </button>
+    </div>
 
-      <!-- Proportion Preset Selector -->
-      <div>
-        <div class="text-[10px] text-zinc-400 mb-1">สัดส่วนอ้างอิงพื้นฐาน</div>
-        <div class="grid grid-cols-2 gap-1 p-0.5 rounded-xl bg-white/5 border border-white/10">
-          <button id="btn-preset-anime" class="py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold bg-rose-500/25 text-rose-200 border border-rose-500/40 transition">
-            Anime / เกม
-          </button>
-          <button id="btn-preset-real" class="py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium text-zinc-400 hover:text-zinc-200 border border-transparent transition">
-            มนุษย์จริง
-          </button>
+    <input id="atlas-search" type="search" class="atlas-search" placeholder="ค้นหา เช่น ไส้ติ่ง, หัวใจ, PMI, L4, Sciatic, ไต..." />
+    <div id="atlas-cats" class="atlas-cats"></div>
+    <div id="atlas-list" class="atlas-list custom-scroll"></div>
+  </section>
+
+  <!-- Quick Camera Views Strip -->
+  <aside class="cam-strip glass-surface" aria-label="มุมกล้องด่วน">
+    <button type="button" class="cam-btn" data-cam-view="front" title="ด้านหน้า">หน้า</button>
+    <button type="button" class="cam-btn" data-cam-view="back" title="ด้านหลัง">หลัง</button>
+    <button type="button" class="cam-btn" data-cam-view="left" title="ข้างซ้าย">ซ้าย</button>
+    <button type="button" class="cam-btn" data-cam-view="right" title="ข้างขวา">ขวา</button>
+    <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง">รี</button>
+  </aside>
+
+  <!-- Bottom-Left: Saved Models (IndexedDB) -->
+  <div class="bottom-left-wrap">
+    <div id="saved-models-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">IndexedDB Local Cache</div>
+          <div class="drawer-title">โมเดลที่บันทึกในเครื่อง</div>
         </div>
       </div>
-
-      <!-- Visual Anatomical Guide Rings Toggle -->
-      <button id="btn-toggle-guides" class="w-full flex items-center justify-between px-2.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[11px] text-zinc-200 transition">
-        <span>เส้นแบ่งโซนอ้างอิง</span>
-        <span id="guide-pill-indicator" class="px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400 text-[10px] font-semibold">ปิด</span>
-      </button>
-
-      <!-- Guide Ring Legend (visible when guides are on) -->
-      <div id="guide-legend" class="hidden grid grid-cols-2 gap-1 text-[9.5px] text-zinc-300 bg-white/[0.03] rounded-lg px-2 py-1.5 border border-white/[0.06]">
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-sky-400"></span>ฐานคอ</span>
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-rose-500"></span>ลิ้นปี่ (Xiphoid)</span>
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400"></span>สะดือ</span>
-        <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>หัวหน่าว</span>
-      </div>
-
-      <!-- Y-Offset Fine Tune -->
-      <div>
-        <div class="flex items-center justify-between text-[11px] text-zinc-300 mb-1">
-          <span>เลื่อนขึ้น-ลง</span>
-          <span id="offset-val" class="font-mono text-rose-400 font-semibold">0.0 cm</span>
-        </div>
-        <input id="offset-slider" type="range" min="-0.10" max="0.10" step="0.005" value="0" class="w-full accent-rose-500 cursor-pointer" />
-      </div>
-
-      <!-- Torso Scale Fine Tune -->
-      <div>
-        <div class="flex items-center justify-between text-[11px] text-zinc-300 mb-1">
-          <span>ยืด-หดช่วงลำตัว</span>
-          <span id="scale-val" class="font-mono text-rose-400 font-semibold">1.00×</span>
-        </div>
-        <input id="scale-slider" type="range" min="0.80" max="1.25" step="0.01" value="1" class="w-full accent-rose-500 cursor-pointer" />
+      <div id="saved-models-list" class="saved-models-list custom-scroll"></div>
+      <div class="calib-btn-grid">
+        <button id="btn-saved-upload" type="button" class="action-btn is-accent">+ เพิ่มไฟล์ .glb</button>
+        <button id="btn-saved-demo" type="button" class="action-btn is-subtle">หุ่นตัวอย่าง</button>
       </div>
     </div>
 
-    <button id="btn-offset-toggle" class="glass-surface border border-white/15 hover:border-rose-500/50 rounded-full px-3 py-1.5 text-[11px] text-zinc-300 hover:text-white shadow-lg flex items-center gap-1.5 transition" title="ปรับระดับและเส้นแบ่งโซน">
-      <svg class="w-3.5 h-3.5 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-      </svg>
-      <span>ปรับระดับ</span>
+    <button id="btn-saved-models" type="button" class="floating-pill glass-surface">
+      <span>โมเดลที่จำไว้</span>
+      <span id="saved-models-count" class="pill-count">0</span>
     </button>
   </div>
 
-  <!-- Compact Scrollable Bottom Slide-Up Anatomical Info Card (max-h-[44vh]) -->
-  <section id="info-card" class="fixed bottom-2.5 left-2.5 right-2.5 sm:left-1/2 sm:-translate-x-1/2 sm:w-full sm:max-w-md z-30 card-hidden">
-    <div class="glass-surface border border-rose-500/35 rounded-3xl shadow-2xl shadow-black/80 flex flex-col max-h-[44vh] overflow-hidden">
-      <!-- Fixed Card Header -->
-      <div class="px-4 pt-2.5 pb-2 border-b border-white/[0.08] shrink-0">
-        <div class="w-9 h-1 rounded-full bg-white/15 mx-auto mb-2"></div>
-        <div class="flex items-start justify-between gap-2.5">
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-1 mb-1">
-              <span id="card-orientation-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-500/20 text-rose-300 border border-rose-500/35">
-                ด้านหน้า • แนวกึ่งกลาง
-              </span>
-              <span id="card-level-badge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30">
-                ระดับ T4–T5
-              </span>
-              <span id="card-depth-badge" class="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9.5px] font-medium bg-white/5 text-zinc-400 border border-white/10">
-                พื้นผิวตรงจุด
-              </span>
-            </div>
-            <h2 id="card-title-th" class="text-[15px] sm:text-base font-bold text-white leading-snug">
-              ลิ้นปี่ (ใต้หน้าอกระหว่างกระดูกซี่โครง)
-            </h2>
-            <p id="card-title-en" class="text-[11.5px] font-medium text-rose-300/90 tracking-wide">
-              Epigastric Region
-            </p>
-          </div>
+  <!-- Bottom-Right: Dark Background Studio + Precision Calibration & Layers -->
+  <div class="bottom-right-wrap">
+    <!-- Dark Background Studio Drawer -->
+    <div id="bg-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">Dark Studio Atmosphere</div>
+          <div class="drawer-title">พื้นหลังโทนมืด &amp; ความลื่น</div>
+        </div>
+        <button id="btn-bg-close" type="button" class="icon-close-btn" aria-label="ปิด">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
 
-          <button id="btn-close-card" class="w-7 h-7 rounded-full bg-white/5 hover:bg-white/15 flex items-center justify-center text-zinc-400 hover:text-white shrink-0 transition" aria-label="ปิด">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <div>
+        <div class="section-label"><span>ธีมสีโทนมืด</span></div>
+        <div id="bg-theme-grid" class="bg-theme-grid"></div>
+      </div>
+
+      <div>
+        <div class="section-label">
+          <span>ลวดลายพื้นหลัง (GPU)</span>
+          <span id="bg-pattern-opacity-val" class="mono-val">45%</span>
+        </div>
+        <div id="bg-pattern-grid" class="seg-grid cols-5" style="margin-bottom:6px"></div>
+        <input id="bg-pattern-opacity" type="range" min="0" max="100" step="5" value="45" class="range-input" />
+      </div>
+
+      <div>
+        <div class="section-label"><span>แท่นพื้น 3D</span></div>
+        <div class="seg-grid cols-3">
+          <button type="button" class="seg-btn" data-floor-style="rings">วงแหวน</button>
+          <button type="button" class="seg-btn" data-floor-style="grid">กริด 3D</button>
+          <button type="button" class="seg-btn" data-floor-style="minimal">มินิมอล</button>
+        </div>
+      </div>
+
+      <button id="btn-bg-sync-lights" type="button" class="toggle-row">
+        <span>ซิงก์แสง Rim Light กับธีม</span>
+        <span id="bg-sync-indicator" class="toggle-pill is-on">เปิด</span>
+      </button>
+
+      <div>
+        <div class="section-label"><span>ภาพพื้นหลังของตัวเอง</span></div>
+        <button id="btn-bg-upload" type="button" class="action-btn is-subtle" style="width:100%">อัปโหลดรูปภาพพื้นหลัง (.jpg/.png)</button>
+        <div id="bg-custom-controls" class="custom-bg-box hidden" style="margin-top:6px">
+          <div class="section-label" style="margin-bottom:0">
+            <span id="bg-custom-name" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:165px">Custom</span>
+            <button id="btn-bg-clear-img" type="button" class="mini-link-btn is-accent">ลบรูป</button>
+          </div>
+          <div>
+            <div class="section-label"><span>ความมืดทับภาพ (Dim)</span><span id="bg-dim-val" class="mono-val">65%</span></div>
+            <input id="bg-dim-slider" type="range" min="25" max="92" step="1" value="65" class="range-input" />
+          </div>
+          <div>
+            <div class="section-label"><span>ความเบลอ (Blur)</span><span id="bg-blur-val" class="mono-val">4px</span></div>
+            <input id="bg-blur-slider" type="range" min="0" max="16" step="1" value="4" class="range-input" />
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <div class="section-label"><span>โหมดความลื่นไหล (FPS)</span></div>
+        <div class="seg-grid cols-3">
+          <button type="button" class="seg-btn" data-perf-mode="auto">อัตโนมัติ</button>
+          <button type="button" class="seg-btn" data-perf-mode="high">คมชัดสูง</button>
+          <button type="button" class="seg-btn" data-perf-mode="lite">ลื่นพิเศษ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Calibration & Mesh Layer Inspector Drawer -->
+    <div id="offset-panel" class="drawer-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div style="min-width:0">
+          <div class="drawer-kicker">Precision Calibration</div>
+          <div id="calib-status" class="drawer-status">Ready</div>
+        </div>
+        <button id="btn-offset-reset" type="button" class="mini-link-btn is-accent">รีเซ็ต</button>
+      </div>
+
+      <div class="tab-bar">
+        <button type="button" class="tab-btn is-active" data-calib-tab="calib">ปรับตำแหน่ง</button>
+        <button type="button" class="tab-btn" data-calib-tab="layers">เลเยอร์ชุด</button>
+      </div>
+
+      <!-- Tab 1: Calibration Controls -->
+      <div id="tab-calib-body" style="display:flex;flex-direction:column;gap:9px">
+        <div class="calib-btn-grid">
+          <button id="btn-two-tap" type="button" class="action-btn">ตั้งจุด 2 คลิก</button>
+          <button id="btn-four-tap" type="button" class="action-btn is-accent">ตั้งละเอียด 4 คลิก</button>
+        </div>
+
+        <div>
+          <div class="section-label"><span>สัดส่วนอ้างอิงพื้นฐาน</span></div>
+          <div class="seg-grid cols-2">
+            <button id="btn-preset-anime" type="button" class="seg-btn is-active">Anime / เกม</button>
+            <button id="btn-preset-real" type="button" class="seg-btn">มนุษย์จริง</button>
+          </div>
+        </div>
+
+        <button id="btn-toggle-guides" type="button" class="toggle-row">
+          <span>เส้นแบ่งโซน 3D (Rings + Grid)</span>
+          <span id="guide-pill-indicator" class="toggle-pill">ปิด</span>
+        </button>
+
+        <div id="guide-legend" class="guide-legend hidden">
+          <span class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>ฐานคอ</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>ลิ้นปี่ (Xiphoid)</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>สะดือ / เส้นท้อง</span>
+          <span class="legend-item"><span class="legend-dot" style="background:#34d399"></span>หัวหน่าว</span>
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>เลื่อนขึ้น-ลง</span>
+            <span id="offset-val" class="mono-val">0.0 cm</span>
+          </div>
+          <input id="offset-slider" type="range" min="-0.12" max="0.12" step="0.005" value="0" class="range-input" />
+        </div>
+
+        <div>
+          <div class="section-label">
+            <span>ยืด-หดช่วงลำตัว</span>
+            <span id="scale-val" class="mono-val">1.00×</span>
+          </div>
+          <input id="scale-slider" type="range" min="0.78" max="1.28" step="0.01" value="1" class="range-input" />
+        </div>
+      </div>
+
+      <!-- Tab 2: Mesh Layer Inspector -->
+      <div id="tab-layers-body" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <div>
+          <div class="section-label">
+            <span>ความทึบของชุด (โหมดโปร่ง)</span>
+            <span id="clothes-opacity-val" class="mono-val">22%</span>
+          </div>
+          <input id="clothes-opacity-slider" type="range" min="5" max="85" step="1" value="22" class="range-input" />
+        </div>
+        <div class="section-label" style="margin-bottom:0">
+          <span>รายการ Mesh ในโมเดล</span>
+          <button id="btn-layer-reset" type="button" class="mini-link-btn">ค่าอัตโนมัติ</button>
+        </div>
+        <div id="layer-mesh-list" class="layer-list custom-scroll"></div>
+      </div>
+    </div>
+
+    <div class="pill-btn-row">
+      <button id="btn-bg-toggle" type="button" class="floating-pill glass-surface" title="เปลี่ยนพื้นหลังและธีมมืด">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+        <span>พื้นหลัง</span>
+      </button>
+
+      <button id="btn-offset-toggle" type="button" class="floating-pill glass-surface" title="ปรับตำแหน่งกายวิภาคและเลเยอร์">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+        </svg>
+        <span>ปรับระดับ</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Compact Bottom Anatomical Info Card -->
+  <section id="info-card" class="card-hidden" aria-label="ข้อมูลกายวิภาคจุดที่เลือก">
+    <div class="info-card-inner glass-surface">
+      <div class="info-card-head">
+        <div class="drag-handle"></div>
+        <div class="info-head-row">
+          <div style="min-width:0">
+            <div class="badge-row">
+              <span id="card-orientation-badge" class="badge is-orient">ด้านหน้า • แนวกึ่งกลาง</span>
+              <span id="card-level-badge" class="badge is-level">ระดับ T4–T5</span>
+              <span id="card-depth-badge" class="badge is-depth">พื้นผิวตรงจุด</span>
+            </div>
+            <h2 id="card-title-th" class="info-title-th">ลิ้นปี่</h2>
+            <p id="card-title-en" class="info-title-en">Epigastric Region</p>
+          </div>
+          <button id="btn-close-card" type="button" class="icon-close-btn" aria-label="ปิด">
+            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
       </div>
 
-      <!-- Scrollable Clinical Content -->
-      <div class="px-4 py-2.5 space-y-2 text-[11.5px] overflow-y-auto custom-scroll">
-        <div class="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-          <div class="text-[10px] font-semibold text-zinc-400 mb-0.5">กระดูกและจุดคลำอ้างอิง (Bones & Landmarks)</div>
-          <div id="card-bones" class="text-zinc-100 leading-relaxed">-</div>
+      <div class="info-card-body custom-scroll">
+        <div class="clinical-box">
+          <div class="clinical-label">กระดูกและจุดคลำอ้างอิง (Bones &amp; Landmarks)</div>
+          <div id="card-bones" class="clinical-text">-</div>
         </div>
-
-        <div class="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-          <div class="text-[10px] font-semibold text-zinc-400 mb-0.5">กล้ามเนื้อ (Muscles)</div>
-          <div id="card-muscles" class="text-zinc-100 leading-relaxed">-</div>
+        <div class="clinical-box">
+          <div class="clinical-label">กล้ามเนื้อ (Muscles)</div>
+          <div id="card-muscles" class="clinical-text">-</div>
         </div>
-
-        <div class="rounded-xl bg-white/[0.04] border border-white/[0.06] px-3 py-2">
-          <div class="text-[10px] font-semibold text-rose-300/90 mb-0.5">อวัยวะ หลอดเลือด และเส้นประสาทใต้จุดนี้ (Underlying Structures)</div>
-          <div id="card-organs" class="text-white font-medium leading-relaxed">-</div>
+        <div class="clinical-box">
+          <div class="clinical-label is-accent">อวัยวะ หลอดเลือด และเส้นประสาทใต้จุดนี้ (Underlying Structures)</div>
+          <div id="card-organs" class="clinical-text is-bold">-</div>
         </div>
-
-        <div class="rounded-xl bg-rose-500/10 border border-rose-500/25 px-3 py-2 flex items-start gap-2">
-          <span class="text-rose-400 text-xs font-bold shrink-0 mt-0.5">✦</span>
-          <div class="text-[11px] leading-relaxed text-rose-100/90">
-            <span class="font-semibold text-rose-300">Clinical Pearl: </span>
-            <span id="card-pearl">-</span>
-          </div>
+        <div class="pearl-box">
+          <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
+          <div><strong style="color:var(--accent-text)">Clinical Pearl: </strong><span id="card-pearl">-</span></div>
         </div>
       </div>
     </div>
   </section>
 
   <!-- Initial Welcome Overlay -->
-  <div id="welcome-overlay" class="fixed inset-0 z-40 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-    <div class="glass-surface border border-rose-500/35 rounded-3xl p-6 w-full max-w-sm text-center shadow-2xl">
-      <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center shadow-lg shadow-rose-500/20">
-        <svg class="w-7 h-7 text-rose-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+  <div id="welcome-overlay" class="welcome-overlay">
+    <div class="welcome-card glass-surface">
+      <div class="welcome-icon">
+        <svg fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
         </svg>
       </div>
-
-      <h1 class="text-xl font-bold text-white">Surface Anatomy Probe 3D</h1>
-      <p class="text-xs text-zinc-400 mt-2 leading-relaxed">
-        สำรวจกายวิภาคพื้นผิวละเอียด <span class="text-rose-300 font-semibold">55 โซน</span> บนโมเดล 3D ทุกตัว (<span class="text-zinc-200">Phrolova, Shorekeeper, VRM, Mixamo</span>) พร้อมระบบล็อกแนวลำตัวอัตโนมัติและปรับเทียบ 2 คลิก
+      <h1>Surface Anatomy Probe 3D</h1>
+      <p class="welcome-desc">
+        สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> บนโมเดล 3D ทุกตัว พร้อมระบบ Skin-Weight + Silhouette Fit ที่แม่นยำ โหมดปรับจุด 2/4 คลิก และพื้นหลังโทนมืดลื่นไหล 60fps
       </p>
-
-      <div class="mt-5 flex flex-col gap-2.5">
-        <button id="btn-welcome-upload" class="w-full py-3.5 px-4 rounded-2xl bg-rose-500 hover:bg-rose-400 active:scale-[0.98] text-white font-semibold text-sm shadow-lg shadow-rose-500/30 transition">
-          เลือกไฟล์โมเดล (.glb)
-        </button>
-        <button id="btn-welcome-demo" class="w-full py-2.5 px-4 rounded-xl text-xs text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 transition">
-          ลองเล่นด้วยหุ่นตัวอย่างก่อน
-        </button>
+      <div class="welcome-actions">
+        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์โมเดล (.glb / .gltf)</button>
+        <button id="btn-welcome-demo" type="button" class="btn-hero-secondary">ลองเล่นด้วยหุ่นตัวอย่างก่อน</button>
       </div>
     </div>
   </div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full glass-surface border border-rose-500/40 text-[11.5px] font-medium text-white shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 max-w-[90vw] truncate">
-    แจ้งเตือน
-  </div>
+  <div id="toast" class="toast glass-surface" role="status" aria-live="polite">แจ้งเตือน</div>
 
-  <!-- Main Three.js Application -->
-  <script type="module">
-    import * as THREE from 'three';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-    import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-
-    // =========================================================================
-    // 1. HIGH-RESOLUTION 55-ZONE CLINICAL SURFACE ANATOMY DATABASE
-    // =========================================================================
-    const ANATOMY_ZONES = {
-      // --- HEAD & FACE (7) ---
-      cranium_frontal: {
-        th: 'หน้าผากและกะโหลกส่วนหน้า',
-        en: 'Frontal Region (Forehead)',
-        level: 'Supraorbital Margin – Coronal Suture',
-        bones: 'กระดูกหน้าผาก (Frontal bone), โพรงไซนัสหน้าผาก (Frontal sinus), ขอบคิ้ว (Supraorbital notch)',
-        muscles: 'กล้ามเนื้อหน้าผาก (Frontalis), Corrugator supercilii, Procerus',
-        organs: 'สมองกลีบหน้า (Frontal lobe — การคิดวางแผน อารมณ์ และการสั่งการกล้ามเนื้อ), เส้นประสาท Supraorbital nerve (CN V1)',
-        pearl: 'ปวดตื้อหน้าผากมากขึ้นเวลาก้มศีรษะมักเกิดจาก Frontal sinusitis และการยักคิ้วไม่ได้ข้างเดียวช่วยแยก Bell\'s palsy (LMN) ออกจาก Stroke (UMN)',
-      },
-      cranium_vertex: {
-        th: 'กระหม่อมและกะโหลกส่วนบน',
-        en: 'Parietal / Vertex Region',
-        level: 'Sagittal Suture & Bregma',
-        bones: 'กระดูกข้างศีรษะซ้าย-ขวา (Parietal bones), แนวประสาน Sagittal suture, จุดบรรจบ Bregma',
-        muscles: 'พังผืดกะโหลกศีรษะ (Epicranial aponeurosis / Galea aponeurotica)',
-        organs: 'หลอดเลือดดำใหญ่ Superior sagittal sinus (วิ่งตามแนวกึ่งกลางใต้ Sagittal suture), สมองกลีบข้าง (Parietal lobe — รับความรู้สึก) และ Primary motor/sensory cortex',
-        pearl: 'ชั้นหลวมของหนังศีรษะ (Loose areolar tissue — "Danger area of scalp") มี Emissary veins เชื่อมตรงเข้าสู่ Superior sagittal sinus ทำให้การติดเชื้อลุกลามเข้าสมองได้',
-      },
-      cranium_temporal: {
-        th: 'ขมับและจุดพเทอเรียน (Pterion)',
-        en: 'Temporal Region & Pterion',
-        level: 'Pterion (กะโหลกบางที่สุด)',
-        bones: 'กระดูกขมับ (Squamous temporal), รอยต่อ 4 ชิ้น Pterion (Frontal, Parietal, Temporal, Sphenoid)',
-        muscles: 'กล้ามเนื้อขมับ (Temporalis — ยกและดึงขากรรไกรล่างเวลาเคี้ยว)',
-        organs: 'หลอดเลือดแดง Middle meningeal artery (อยู่ใต้จุด Pterion), หลอดเลือดแดง Superficial temporal artery (คลำชีพจรหน้าใบหู), สมองกลีบขมับ (Temporal lobe)',
-        pearl: 'กระแทกขมับบริเวณ Pterion เสี่ยงฉีกขาด Middle meningeal artery ทำให้เลือดออกเหนือเยื่อหุ้มสมองชั้นนอก (Epidural hematoma — ลักษณะเลนส์นูนและมีช่วงฟื้นสติชั่วคราว Lucid interval)',
-      },
-      cranium_occipital: {
-        th: 'ท้ายทอยและกะโหลกส่วนหลัง',
-        en: 'Occipital Region',
-        level: 'External Occipital Protuberance (Inion)',
-        bones: 'กระดูกท้ายทอย (Occipital bone), ปุ่มกระดูก Inion, Superior nuchal line',
-        muscles: 'Occipitalis, จุดเกาะปลายด้านบนของ Trapezius, Semispinalis capitis, Splenius capitis',
-        organs: 'สมองกลีบท้ายทอย (Occipital lobe — ศูนย์การมองเห็น), สมองน้อย (Cerebellum — การทรงตัว), Transverse & Confluence of sinuses, Greater occipital nerve (C2)',
-        pearl: 'อาการปวดศีรษะแบบบีบรัดจากท้ายทอยขึ้นกระหม่อมพบได้บ่อยใน Tension headache และ Occipital neuralgia (กดเจ็บจุดโผล่เส้นประสาทข้างปุ่ม Inion)',
-      },
-      face_orbit: {
-        th: 'เบ้าตาและรอบดวงตา',
-        en: 'Orbital & Periorbital Region',
-        level: 'Orbital Rim (CN II, III, IV, V1, VI)',
-        bones: 'ขอบเบ้าตา (Frontal, Zygomatic, Maxilla), พื้นเบ้าตา (Orbital floor — บางและแตกง่ายที่สุด)',
-        muscles: 'Orbicularis oculi (หลับตา), Levator palpebrae superioris (ลืมตา), กล้ามเนื้อกลอกตา 6 มัด',
-        organs: 'ลูกตา, ต่อมน้ำตา (Lacrimal gland), เส้นประสาทตา CN II, กล้ามเนื้อตา CN III/IV/VI, หลอดเลือดแดง Ophthalmic artery',
-        pearl: 'กระแทกเบ้าตาแรงอาจเกิด Blowout fracture ทำให้กล้ามเนื้อ Inferior rectus ถูกหนีบจนผู้ป่วยมองขึ้นบนไม่ได้และเห็นภาพซ้อน ส่วนหนังตาตก-ม่านตาขยายบ่งชี้ CN III palsy',
-      },
-      face_maxilla: {
-        th: 'โหนกแก้ม แก้ม และต่อมพาโรติด',
-        en: 'Maxillary, Cheek & Parotid Region',
-        level: 'Maxillary Sinus & CN V2 / CN VII',
-        bones: 'โหนกแก้ม (Zygomatic arch), ขากรรไกรบน (Maxilla), โพรงไซนัสแก้ม (Maxillary sinus), ข้อต่อขากรรไกร (TMJ)',
-        muscles: 'Masseter (กล้ามเนื้อบดเคี้ยวหลัก), Buccinator, Zygomaticus major/minor',
-        organs: 'ต่อมน้ำลายพาโรติด (Parotid gland), ท่อน้ำลาย Stensen\'s duct, แขนง Facial nerve (CN VII), Infraorbital nerve (CN V2)',
-        pearl: 'กดเจ็บใต้โหนกแก้มร่วมกับปวดฟันบนมักเป็น Maxillary sinusitis ส่วนอาการปวดแปลบเหมือนไฟช็อตซีกหน้าคือ Trigeminal neuralgia (CN V2/V3)',
-      },
-      face_mandible: {
-        th: 'ขากรรไกรล่าง ริมฝีปาก คาง และใต้คาง',
-        en: 'Mandibular, Chin & Submental Region',
-        level: 'Mandibular Border & Hyoid (C3)',
-        bones: 'กระดูกขากรรไกรล่าง (Body & Mental protuberance of Mandible), Mental foramen, กระดูกโคนลิ้น (Hyoid bone)',
-        muscles: 'Orbicularis oris, Mentalis, Digastric, Mylohyoid (พื้นช่องปาก), Depressor anguli oris',
-        organs: 'ช่องปาก ลิ้น ต่อมน้ำลายใต้ลิ้นและใต้ขากรรไกร (Sublingual & Submandibular glands), ต่อมน้ำเหลือง Submental/Submandibular, CN V3 & CN XII',
-        pearl: 'การติดเชื้อรากฟันกรามล่างลุกลามลงช่องใต้ขากรรไกรทำให้เกิด Ludwig\'s angina ซึ่งดันลิ้นยกสูงจนอุดกั้นทางเดินหายใจเฉียบพลันได้',
-      },
-
-      // --- NECK (5) ---
-      neck_thyroid: {
-        th: 'กึ่งกลางลำคอ (ไทรอยด์และหลอดลม)',
-        en: 'Anterior Midline Neck (Thyroid & Trachea)',
-        level: 'ระดับ C4–C7 (Thyroid/Cricoid Cartilage)',
-        bones: 'กระดูกอ่อนไทรอยด์/ลูกกระเดือก (ระดับ C4–C5), กระดูกอ่อน Cricoid (ระดับ C6 — วงแหวนสมบูรณ์วงเดียว), วงแหวนหลอดลม',
-        muscles: 'Platysma, กล้ามเนื้อกลุ่ม Infrahyoid (Sternohyoid, Sternothyroid, Thyrohyoid)',
-        organs: 'ต่อมไทรอยด์และพาราไทรอยด์ (Isthmus พาดหน้า Tracheal ring ที่ 2–4), กล่องเสียง (Larynx), หลอดลม (Trachea), หลอดอาหารด้านหลัง',
-        pearl: 'เยื่อ Cricothyroid membrane (ระหว่าง Thyroid และ Cricoid) คือจุดเจาะคอฉุกเฉิน (Cricothyrotomy) และก้อนต่อมไทรอยด์จะขยับขึ้นตามการกลืนน้ำลายเสมอ',
-      },
-      neck_carotid: {
-        th: 'ลำคอด้านข้าง / สามเหลี่ยมคาโรติด',
-        en: 'Lateral Neck & Carotid Triangle',
-        level: 'ระดับ C3–C6 (ขอบหน้ากล้ามเนื้อ SCM)',
-        bones: 'แนวกระดูกสันหลังคอ C3–C6 (อยู่ลึก), ปุ่มกระดูก Chassaignac\'s tubercle (C6)',
-        muscles: 'Sternocleidomastoid (SCM — ตัวแบ่งสามเหลี่ยมหน้า-หลังคอ), Scalene muscles, Omohyoid',
-        organs: 'Carotid sheath: Common/Internal carotid artery (จุดจับชีพจรคอ), Internal jugular vein (IJV), Vagus nerve (CN X), Spinal accessory nerve (CN XI), Deep cervical lymph nodes',
-        pearl: 'ห้ามคลำชีพจร Carotid พร้อมกันสองข้างเพราะอาจกระตุ้น Carotid sinus reflex ทำให้หัวใจเต้นช้าหรือวูบ และสามเหลี่ยมระหว่างขา 2 ข้างของ SCM คือจุดแทงสายสวน IJV central line',
-      },
-      neck_supraclavicular: {
-        th: 'แอ่งเหนือไหปลาร้า (Virchow\'s Node)',
-        en: 'Supraclavicular Fossa',
-        level: 'ระดับ C7–T1 (เหนือไหปลาร้า 1/3 กลาง)',
-        bones: 'ขอบบนกระดูกไหปลาร้า (Clavicle), กระดูกซี่โครงคู่ที่ 1 (1st Rib)',
-        muscles: 'Anterior & Middle Scalene muscles, Inferior belly of Omohyoid, Platysma',
-        organs: 'ยอดปอด (Cupula / Apex of lung ยื่นสูงเหนือไหปลาร้า 2–3 ซม.), ร่างแหประสาทแขน (Brachial plexus trunks), Subclavian artery/vein, Thoracic duct (ฝั่งซ้าย)',
-        pearl: 'คลำต่อมน้ำเหลืองโตแข็งเหนือไหปลาร้าซ้าย (Virchow\'s node / Troisier\'s sign) เป็นสัญญาณสำคัญของมะเร็งช่องท้อง/ทางเดินอาหารที่แพร่กระจายผ่าน Thoracic duct',
-      },
-      neck_posterior: {
-        th: 'ลำคอด้านหลัง / กระดูกต้นคอ C1–C7',
-        en: 'Posterior Nuchal & Cervical Spine',
-        level: 'ระดับ C3–C7 (Vertebra Prominens)',
-        bones: 'กระดูกสันหลังส่วนคอ C3–C7 (ปุ่มกระดูก C7 Vertebra prominens คลำได้นูนชัดที่สุดตรงโคนคอ), Ligamentum nuchae',
-        muscles: 'Upper Trapezius, Splenius capitis/cervicis, Levator scapulae, Semispinalis cervicis',
-        organs: 'ไขสันหลังส่วนคอ (Cervical spinal cord), รากประสาทคอ C3–C8, หลอดเลือดแดง Vertebral artery (ใน Transverse foramina)',
-        pearl: 'อาการคอแข็งต้านการก้ม (Nuchal rigidity) เป็นสัญญาณเตือนสำคัญของเยื่อหุ้มสมองอักเสบ (Meningitis) ส่วนอาการปวดเมื่อยบ่าคอเรื้อรังมักเกิด Trigger point ที่ Upper Trapezius และ Levator scapulae',
-      },
-      neck_suboccipital: {
-        th: 'ใต้ท้ายทอย / สามเหลี่ยมใต้ท้ายทอย',
-        en: 'Suboccipital Region',
-        level: 'ระดับ C1–C2 (Atlas & Axis)',
-        bones: 'ฐานกะโหลกท้ายทอย (Occiput), กระดูกคอชิ้นที่ 1 (Atlas) และชิ้นที่ 2 (Axis)',
-        muscles: 'กลุ่ม Suboccipital (Rectus capitis posterior major/minor, Obliquus capitis superior/inferior)',
-        organs: 'หลอดเลือดแดง Vertebral artery (ช่วง V3 โค้งเข้าสู่ Foramen magnum), เส้นประสาท Suboccipital nerve (C1) และ Greater occipital nerve (C2)',
-        pearl: 'การหมุนศีรษะกว่า 50% เกิดที่ข้อต่อ Atlanto-axial (C1–C2) และการบิดคออย่างรุนแรงอาจทำให้หลอดเลือด Vertebral artery ฉีกเซาะ (Vertebral artery dissection) เกิด Stroke สมองส่วนหลังได้',
-      },
-
-      // --- ANTERIOR & LATERAL THORAX (9) ---
-      clavicular_suprasternal: {
-        th: 'แอ่งเหนืออกและแนวกระดูกไหปลาร้า',
-        en: 'Suprasternal Notch & Clavicular Region',
-        level: 'ระดับ T2–T3 (Jugular Notch)',
-        bones: 'รอยเว้าบนกระดูกอก (Suprasternal / Jugular notch), กระดูกไหปลาร้า (Clavicle), ข้อต่อ Sternoclavicular',
-        muscles: 'จุดเกาะล่างของ Sternocleidomastoid, Pectoralis major (Clavicular head), Subclavius',
-        organs: 'หลอดลมส่วนต้น (คลำแนวหลอดลมเอียงได้ตรงแอ่งนี้), Brachiocephalic trunk & Left brachiocephalic vein, Subclavian vessels (ใต้ไหปลาร้า)',
-        pearl: 'หลอดลมเอียงออกจากแนวกลางตรงแอ่ง Suprasternal notch ไปด้านตรงข้ามร่วมกับเสียงปอดหายคือภาวะฉุกเฉิน Tension pneumothorax ส่วนจุดใต้ไหปลาร้าใช้แทง Subclavian central line',
-      },
-      sternal_angle: {
-        th: 'ด้ามกระดูกอกและมุมสันอก (Angle of Louis)',
-        en: 'Manubrium & Sternal Angle',
-        level: 'ระดับ T4–T5 (ระดับซี่โครงที่ 2)',
-        bones: 'ด้ามกระดูกอก (Manubrium), สันนูน Sternal angle (Angle of Louis — ต่อกับกระดูกอ่อนซี่โครงซี่ที่ 2)',
-        muscles: 'จุดเกาะต้นของ Pectoralis major ส่วนบน, Sternohyoid/Sternothyroid (ด้านใน)',
-        organs: 'ขอบเขตแบ่ง Superior/Inferior Mediastinum: โค้งเอออร์ตา (Aortic arch เริ่ม-จบที่ระดับนี้), จุดแยกหลอดลม (Carina), หลอดเลือดดำ Azygos เข้า SVC, ต่อมไทมัส',
-        pearl: 'Sternal angle เป็นจุดเริ่มต้นมาตรฐานในการนับช่องซี่โครง (เลื่อนนิ้วออกด้านข้างจะชนซี่โครงซี่ที่ 2 และใต้ลงมาคือช่องซี่โครงที่ 2 สำหรับฟังเสียงลิ้นหัวใจ)',
-      },
-      heart_aortic: {
-        th: 'จุดฟังเสียงลิ้นเอออร์ติก (ทรวงอกบนขวา)',
-        en: 'Aortic Valve Auscultation Area',
-        level: 'ช่องซี่โครงที่ 2 ขอบสันอกขวา (2nd R ICS)',
-        bones: 'กระดูกซี่โครงขวาซี่ที่ 2–3 และขอบขวาของกระดูกสันอก',
-        muscles: 'Pectoralis major, External & Internal intercostals',
-        organs: 'หลอดเลือดแดง Ascending aorta, Superior vena cava, ปอดขวาส่วนบน, จุดรับเสียงชัดเจนที่สุดของลิ้นหัวใจ Aortic valve',
-        pearl: 'เสียงฟู่ Systolic ejection murmur ที่ดังชัดบริเวณ 2nd R ICS และร้าวขึ้นหลอดเลือด Carotid ที่คอ เป็นลักษณะจำเพาะของลิ้นหัวใจเอออร์ติกตีบ (Aortic stenosis)',
-      },
-      heart_pulmonic: {
-        th: 'จุดฟังเสียงลิ้นพัลโมนิก (ทรวงอกบนซ้าย)',
-        en: 'Pulmonic Valve Auscultation Area',
-        level: 'ช่องซี่โครงที่ 2 ขอบสันอกซ้าย (2nd L ICS)',
-        bones: 'กระดูกซี่โครงซ้ายซี่ที่ 2–3 และขอบซ้ายของกระดูกสันอก',
-        muscles: 'Pectoralis major, Intercostal muscles',
-        organs: 'หลอดเลือดแดงใหญ่สู่ปอด (Pulmonary trunk), ปอดซ้ายกลีบบน, จุดรับเสียงชัดเจนที่สุดของลิ้นหัวใจ Pulmonic valve',
-        pearl: 'จุด 2nd L ICS ใช้ฟังการแยกของเสียง S2 (Physiologic splitting หรือ Fixed wide splitting ในภาวะผนังหัวใจห้องบนรั่ว ASD)',
-      },
-      heart_tricuspid: {
-        th: 'จุดเอิร์บและจุดฟังลิ้นไตรคัสปิด (กลางอกล่างซ้าย)',
-        en: 'Erb\'s Point & Tricuspid Area',
-        level: 'ระดับ 3rd–5th L ICS (ขอบสันอกซ้าย)',
-        bones: 'ตัวกระดูกสันอก (Body of Sternum) และกระดูกอ่อนซี่โครงซ้ายซี่ที่ 3–5',
-        muscles: 'Pectoralis major ส่วนใน, Intercostal muscles, Transversus thoracis',
-        organs: 'หัวใจห้องล่างขวา (Right ventricle วางชิดหลังกระดูกสันอกที่สุด), ลิ้นหัวใจ Tricuspid, ช่องกลางอก (Middle mediastinum)',
-        pearl: 'ครึ่งล่างของกระดูกสันอกคือตำแหน่งวางส้นมือทำ CPR ส่วน 3rd L ICS (Erb\'s point) ฟังเสียง Aortic regurgitation ได้ชัด และ 4th–5th L ICS ฟังเสียง Tricuspid regurgitation (ดังขึ้นตอนหายใจเข้า — Carvallo\'s sign)',
-      },
-      heart_mitral: {
-        th: 'ยอดหัวใจ / จุดฟังลิ้นไมทรัล (PMI)',
-        en: 'Mitral Area & Cardiac Apex Beat',
-        level: 'ช่องซี่โครงที่ 5 แนวกึ่งกลางไหปลาร้าซ้าย (5th L ICS MCL)',
-        bones: 'กระดูกซี่โครงซ้ายซี่ที่ 4–6 (ช่องซี่โครงที่ 5 แนวกึ่งกลางไหปลาร้าซ้าย)',
-        muscles: 'Pectoralis major, Intercostal muscles',
-        organs: 'ยอดหัวใจห้องล่างซ้าย (Left ventricular apex), ลิ้นหัวใจ Mitral, เยื่อหุ้มหัวใจ (Pericardium), ปอดซ้ายส่วน Lingula',
-        pearl: 'คลำและฟังเสียง Apex beat / PMI ที่ 5th L ICS MCL หากจุดเต้นเลื่อนออกด้านข้างและลงล่างบ่งชี้หัวใจห้องล่างซ้ายโต (LV enlargement) และเสียง Holosystolic murmur ร้าวไปรักแร้ซ้ายคือ Mitral regurgitation',
-      },
-      chest_right_lung: {
-        th: 'พื้นที่ปอดขวาด้านหน้า',
-        en: 'Right Anterior Lung Field',
-        level: 'ระดับ ซี่โครงขวาที่ 2–6 (Mid-Clavicular)',
-        bones: 'กระดูกซี่โครงขวาซี่ที่ 2–6 (เส้นเลือด-ประสาท Intercostal วิ่งชิดขอบล่างของซี่โครง)',
-        muscles: 'Pectoralis major, Pectoralis minor, Serratus anterior, Intercostals',
-        organs: 'ปอดขวา 3 กลีบ (Superior, Middle, Inferior lobes — แบ่งด้วย Horizontal fissure ที่ซี่โครงที่ 4), เยื่อหุ้มปอดขวา, ยอดตับใต้กะบังลมระดับซี่โครงที่ 5',
-        pearl: 'ปอดขวามี 3 กลีบและหลอดลมหลักขวากว้างและชันกว่าซ้าย สิ่งแปลกปลอมที่สำลักจึงมักตกลงปอดขวา การเจาะช่องอกต้องแทงชิด "ขอบบนของซี่โครงล่าง" เพื่อเลี่ยง VAN neurovascular bundle',
-      },
-      chest_left_lung: {
-        th: 'พื้นที่ปอดซ้ายส่วนบนด้านหน้า',
-        en: 'Left Upper Anterior Lung Field',
-        level: 'ระดับ ซี่โครงซ้ายที่ 1–4 (Mid-Clavicular)',
-        bones: 'กระดูกซี่โครงซ้ายซี่ที่ 1–4, ใต้กระดูกไหปลาร้าซ้าย',
-        muscles: 'Pectoralis major, Pectoralis minor, Intercostal muscles',
-        organs: 'ปอดซ้ายกลีบบน (Left superior lobe), เยื่อหุ้มปอดซ้าย, หลอดเลือด Internal thoracic artery (ด้านใน)',
-        pearl: 'ช่องซี่โครงที่ 2 แนวกึ่งกลางไหปลาร้า (2nd ICS MCL) เป็นจุดเจาะเข็มระบายลมฉุกเฉิน (Needle decompression) ในภาวะ Tension pneumothorax',
-      },
-      chest_lateral: {
-        th: 'ผนังทรวงอกด้านข้าง / แนวรักแร้ (Safe Triangle)',
-        en: 'Lateral Thoracic Wall (Mid-Axillary Line)',
-        level: 'ระดับ 4th–5th ICS แนวรักแร้กลาง',
-        bones: 'ด้านข้างกระดูกซี่โครงซี่ที่ 3–7',
-        muscles: 'Serratus anterior, ขอบนอก Pectoralis major, ขอบหน้า Latissimus dorsi',
-        organs: 'เยื่อหุ้มปอดและปอดด้านข้าง (Oblique fissure พาดเฉียงลงมา), เส้นประสาท Long thoracic nerve (เกาะผิว Serratus anterior)',
-        pearl: 'ช่องซี่โครงที่ 4–5 แนวรักแร้หน้า-กลาง (Triangle of Safety) คือตำแหน่งมาตรฐานในการใส่ท่อระบายทรวงอก (ICD) และระวังบาดเจ็บ Long thoracic nerve ที่ทำให้เกิด Winged scapula',
-      },
-
-      // --- ALL 9 CLINICAL ABDOMINAL REGIONS (9) ---
-      epigastric: {
-        th: 'ลิ้นปี่ (ใต้หน้าอกระหว่างชายโครง)',
-        en: 'Epigastric Region',
-        level: 'ระดับ T9–L1 (Xiphoid – Transpyloric)',
-        bones: 'ลิ้นปี่กระดูกอก (Xiphoid process — ระดับ T9), ขอบชายโครงล่างสองข้าง',
-        muscles: 'Rectus abdominis ส่วนบน, Linea alba, กะบังลมด้านลึก',
-        organs: 'กระเพาะอาหาร (Stomach), ตับกลีบซ้าย, ตับอ่อน (Pancreas), ลำไส้เล็กส่วนต้น (Duodenum), Celiac trunk & Abdominal aorta',
-        pearl: 'จุกแสบลิ้นปี่พบบ่อยใน GERD และแผลในกระเพาะ แต่ถ้าปวดรุนแรงร้าวทะลุกลางหลังให้นึกถึงตับอ่อนอักเสบ (Pancreatitis) และต้องไม่พลาดภาวะกล้ามเนื้อหัวใจขาดเลือดส่วนล่าง (Inferior MI)',
-      },
-      right_hypochondriac: {
-        th: 'ชายโครงขวา (RUQ / ตับและถุงน้ำดี)',
-        en: 'Right Hypochondriac Region (RUQ)',
-        level: 'ระดับ ซี่โครงขวาที่ 7–10 (T8–L1)',
-        bones: 'กระดูกซี่โครงขวาซี่ที่ 7–10 และขอบชายโครงขวา (Right costal margin)',
-        muscles: 'External & Internal oblique, Transversus abdominis, กะบังลมฝั่งขวา',
-        organs: 'ตับกลีบขวา (Right lobe of liver), ถุงน้ำดี (Gallbladder — จุดตัดขอบนอก Rectus กับชายโครงขวา), ท่อน้ำดี, โค้งลำไส้ใหญ่ขวา (Hepatic flexure), ขั้วบนไตขวา',
-        pearl: 'กดใต้ชายโครงขวาแล้วให้ผู้ป่วยสูดหายใจเข้าลึก หากสะดุดหยุดหายใจจากความเจ็บ (Murphy\'s sign positive) บ่งชี้ถุงน้ำดีอักเสบเฉียบพลัน (Acute cholecystitis)',
-      },
-      left_hypochondriac: {
-        th: 'ชายโครงซ้าย (LUQ / ม้าม)',
-        en: 'Left Hypochondriac Region (LUQ)',
-        level: 'ระดับ ซี่โครงซ้ายที่ 9–11 (ตำแหน่งม้าม)',
-        bones: 'กระดูกซี่โครงซ้ายซี่ที่ 7–11 (ม้ามหลบอยู่ใต้ซี่โครงซ้ายซี่ที่ 9–11)',
-        muscles: 'External & Internal oblique, Transversus abdominis, กะบังลมฝั่งซ้าย',
-        organs: 'ม้าม (Spleen), กระเพาะอาหารส่วนยอด (Fundus), หางตับอ่อน (Tail of pancreas), โค้งลำไส้ใหญ่ซ้าย (Splenic flexure), ขั้วบนไตซ้าย',
-        pearl: 'อุบัติเหตุกระแทกชายโครงซ้ายแรงต้องระวังม้ามแตก (Splenic rupture) เลือดที่ระคายกะบังลมซ้ายส่งสัญญาณผ่าน Phrenic nerve (C3–C5) ทำให้ปวดร้าวไปหัวไหล่ซ้าย (Kehr\'s sign)',
-      },
-      umbilical: {
-        th: 'รอบสะดือ',
-        en: 'Umbilical Region',
-        level: 'ระดับ L3–L4 (Dermatome T10)',
-        bones: 'แนวกระดูกสันหลังส่วนเอว L3–L4 (อยู่ลึกด้านหลัง)',
-        muscles: 'Rectus abdominis, Linea alba, Rectus sheath',
-        organs: 'ลำไส้เล็ก (Jejunum & Ileum), ลำไส้ใหญ่ส่วนขวาง (Transverse colon), จุดแยกหลอดเลือดแดงใหญ่ Abdominal aorta เป็น Common iliac arteries (ระดับ L4)',
-        pearl: 'ไส้ติ่งอักเสบระยะแรกมักเริ่มปวดบีบตื้อรอบสะดือ (Visceral pain ผ่าน T10) ก่อนย้ายลงไปเจ็บชัดเจนที่ท้องน้อยขวา และก้อนเต้นตามชีพจรเหนือสะดือต้องคัดกรอง Abdominal aortic aneurysm (AAA)',
-      },
-      right_lumbar: {
-        th: 'บั้นเอวขวา / หน้าท้องข้างขวา',
-        en: 'Right Lumbar (Lateral Flank) Region',
-        level: 'ระดับ L2–L4 (ด้านข้างขวา)',
-        bones: 'ขอบบนกระดูกเชิงกรานขวา (Right iliac crest) และปลายซี่โครงลอยขวา',
-        muscles: 'External/Internal abdominal oblique, Transversus abdominis, Quadratus lumborum',
-        organs: 'ลำไส้ใหญ่ขาขึ้น (Ascending colon), ไตขวาและท่อไตขวา (Retroperitoneal ด้านหลัง), ลำไส้เล็กบางส่วน',
-        pearl: 'อาการปวดบีบรุนแรงเป็นพักๆ จากบั้นเอวขวาร้าวเฉียงลงขาหนีบ (Loin-to-groin pain) เป็นลักษณะเด่นของนิ่วในท่อไต (Ureteric colic)',
-      },
-      left_lumbar: {
-        th: 'บั้นเอวซ้าย / หน้าท้องข้างซ้าย',
-        en: 'Left Lumbar (Lateral Flank) Region',
-        level: 'ระดับ L1–L4 (ด้านข้างซ้าย)',
-        bones: 'ขอบบนกระดูกเชิงกรานซ้าย (Left iliac crest) และปลายซี่โครงลอยซ้าย',
-        muscles: 'External/Internal abdominal oblique, Transversus abdominis, Quadratus lumborum',
-        organs: 'ลำไส้ใหญ่ขาลง (Descending colon), ไตซ้ายและท่อไตซ้าย (วางตัวสูงกว่าไตขวาเล็กน้อยเพราะตับอยู่ฝั่งขวา), ลำไส้เล็กบางส่วน',
-        pearl: 'อาการปวดบีบจากเอวซ้ายร้าวลงขาหนีบร่วมกับปัสสาวะเป็นเลือดบ่งชี้นิ่วท่อไตซ้าย ส่วนภาวะลำไส้ใหญ่อักเสบขาลงจะกดเจ็บตามแนวนี้ชัดเจน',
-      },
-      hypogastric: {
-        th: 'ท้องน้อยส่วนกลาง / เหนือหัวหน่าว',
-        en: 'Hypogastric (Suprapubic) Region',
-        level: 'ระดับ S1 – Pubic Symphysis',
-        bones: 'กระดูกหัวหน่าว (Pubic symphysis), อุ้งเชิงกรานด้านหน้า',
-        muscles: 'Rectus abdominis ส่วนล่าง, Pyramidalis, ผนังหน้าท้องส่วนล่าง',
-        organs: 'กระเพาะปัสสาวะ (Urinary bladder), มดลูก (Uterus), ลำไส้เล็กส่วนปลาย (Ileum), ลำไส้ตรง (Rectum ด้านลึก)',
-        pearl: 'กดเจ็บเหนือหัวหน่าวร่วมกับปัสสาวะแสบขัดบ่อยบ่งชี้กระเพาะปัสสาวะอักเสบ (Cystitis) และหากคลำพบก้อนกลมตึงเคาะทึบคือภาวะปัสสาวะคั่ง (Urinary retention)',
-      },
-      right_iliac: {
-        th: 'ท้องน้อยขวา (RLQ / ตำแหน่งไส้ติ่ง)',
-        en: 'Right Iliac / Inguinal Region (RLQ)',
-        level: 'McBurney\'s Point (1/3 ASIS → สะดือ)',
-        bones: 'ปุ่มกระดูกเชิงกรานหน้าขวา (Right ASIS), แอ่ง Iliac fossa, เอ็นขาหนีบ (Inguinal ligament)',
-        muscles: 'Internal oblique, Transversus abdominis, Iliopsoas (ด้านลึก)',
-        organs: 'ไส้ติ่ง (Appendix), ลำไส้ใหญ่ส่วนต้น (Cecum), ปลายลำไส้เล็ก (Terminal ileum), รังไข่และท่อนำไข่ขวา, ท่อไตขวาส่วนปลาย',
-        pearl: 'จุด McBurney\'s point (1/3 ของเส้นจาก ASIS ขวาไปสะดือ) คือจุดกดเจ็บจำเพาะของไส้ติ่งอักเสบ (Appendicitis) และในเพศหญิงต้องตรวจแยกท้องนอกมดลูกหรือถุงน้ำรังไข่บิดขั้วเสมอ',
-      },
-      left_iliac: {
-        th: 'ท้องน้อยซ้าย (LLQ / ลำไส้ใหญ่ส่วนคด)',
-        en: 'Left Iliac / Inguinal Region (LLQ)',
-        level: 'Left ASIS – Inguinal Ligament',
-        bones: 'ปุ่มกระดูกเชิงกรานหน้าซ้าย (Left ASIS), แอ่ง Iliac fossa ซ้าย',
-        muscles: 'Internal oblique, Transversus abdominis, Iliopsoas (ด้านลึก)',
-        organs: 'ลำไส้ใหญ่ส่วนคด (Sigmoid colon), ลำไส้ใหญ่ขาลงส่วนปลาย, รังไข่และท่อนำไข่ซ้าย, ท่อไตซ้ายส่วนปลาย',
-        pearl: 'อาการปวดท้องน้อยซ้ายร่วมกับมีไข้และกดเจ็บในผู้ใหญ่วัยกลางคนขึ้นไปมักสัมพันธ์กับถุงผนังลำไส้ใหญ่อักเสบ (Acute diverticulitis — มักเรียกว่าไส้ติ่งฝั่งซ้าย)',
-      },
-
-      // --- POSTERIOR TRUNK & PELVIS (8) ---
-      back_interscapular: {
-        th: 'ร่องระหว่างสะบัก (กระดูกสันหลังอกส่วนบน)',
-        en: 'Upper Thoracic & Interscapular Region',
-        level: 'ระดับ T1–T6 Spinous Processes',
-        bones: 'กระดูกสันหลังส่วนอก T1–T6, ขอบด้านในของกระดูกสะบักทั้งสองข้าง',
-        muscles: 'Middle Trapezius, Rhomboid major & minor, Erector spinae',
-        organs: 'หลอดลมใหญ่ (Carina ระดับ T4), หลอดอาหาร, เอออร์ตาส่วนอก (Descending thoracic aorta), ขั้วปอดและปอดด้านใน',
-        pearl: 'อาการเจ็บเฉียบพลันรุนแรงเหมือนถูกฉีกขาดทะลุระหว่างสะบัก (Tearing interscapular pain) เป็นสัญญาณอันตรายของหลอดเลือดแดงใหญ่ฉีกเซาะ (Aortic dissection)',
-      },
-      back_scapular: {
-        th: 'แผ่นหลังส่วนบนและสะบัก',
-        en: 'Scapular Region',
-        level: 'ระดับ ซี่โครงที่ 2–7 ด้านหลัง (T2–T7)',
-        bones: 'กระดูกสะบัก (Spine of scapula ระดับ T3, มุมล่างสะบักระดับ T7), ซี่โครงด้านหลังส่วนบน',
-        muscles: 'Supraspinatus, Infraspinatus, Teres major/minor, Trapezius, Posterior Deltoid',
-        organs: 'ปอดกลีบบนและยอดกลีบล่างด้านหลัง, เส้นประสาท Suprascapular nerve',
-        pearl: 'เวลาฟังเสียงปอดด้านหลังให้ผู้ป่วยกอดอกเพื่อกางกระดูกสะบักออก จะเปิดพื้นที่ Triangle of auscultation ให้ได้ยินเสียงลมหายใจชัดขึ้น ส่วนปวดร้าวใต้สะบักขวา (Boas\' sign) พบในนิ่วถุงน้ำดี',
-      },
-      back_lung_base: {
-        th: 'แผ่นหลังส่วนกลาง-ล่าง (ฐานปอดด้านหลัง)',
-        en: 'Lower Thoracic Back (Lung Bases)',
-        level: 'ระดับ T7–T12 (มุมล่างสะบัก → ซี่โครงที่ 12)',
-        bones: 'กระดูกสันหลังส่วนอก T7–T12, กระดูกซี่โครงซี่ที่ 7–12 ด้านหลัง',
-        muscles: 'Latissimus dorsi, Lower Trapezius, Erector spinae, Serratus posterior inferior',
-        organs: 'ฐานปอดทั้ง 2 ข้าง (ขอบล่างปอดอยู่ที่ T10, ขอบเยื่อหุ้มปอดอยู่ที่ T12), กะบังลมด้านหลัง',
-        pearl: 'ภาวะน้ำในช่องเยื่อหุ้มปอด (Pleural effusion) จะเคาะทึบและเสียงลมหายใจเบาลงที่ฐานปอดด้านหลัง การเจาะน้ำช่องปอด (Thoracentesis) มักทำที่ช่องซี่โครง 7–9 แนวสะบัก (ชิดขอบบนซี่โครงล่าง)',
-      },
-      cva_right: {
-        th: 'มุมซี่โครง-สันหลังขวา (ตำแหน่งไตขวา)',
-        en: 'Right Costovertebral Angle (Right CVA)',
-        level: 'ระดับ ซี่โครงที่ 12 ขวา / T12–L3',
-        bones: 'มุมบรรจบระหว่างกระดูกซี่โครงซี่ที่ 12 ขวากับแนวกระดูกสันหลัง T12–L3',
-        muscles: 'Latissimus dorsi, Erector spinae, Quadratus lumborum',
-        organs: 'ไตขวา (Right kidney — อยู่ต่ำกว่าไตซ้าย 1–2 ซม. เพราะมีตับด้านบน), ต่อมหมวกไตขวา, ท่อไตขวาส่วนต้น',
-        pearl: 'การเคาะเบาๆ ด้วยสันมือที่มุมซี่โครงขวาแล้วผู้ป่วยสะดุ้งเจ็บ (Right CVA tenderness positive) ร่วมกับไข้หนาวสั่น บ่งชี้กรวยไตอักเสบเฉียบพลัน (Acute pyelonephritis)',
-      },
-      cva_left: {
-        th: 'มุมซี่โครง-สันหลังซ้าย (ตำแหน่งไตซ้าย)',
-        en: 'Left Costovertebral Angle (Left CVA)',
-        level: 'ระดับ ซี่โครงที่ 12 ซ้าย / T11–L2',
-        bones: 'มุมบรรจบระหว่างกระดูกซี่โครงซี่ที่ 12 ซ้ายกับแนวกระดูกสันหลัง T11–L2',
-        muscles: 'Latissimus dorsi, Erector spinae, Quadratus lumborum',
-        organs: 'ไตซ้าย (Left kidney — สูงกว่าไตขวาเล็กน้อย), ต่อมหมวกไตซ้าย, ขั้วล่างม้าม',
-        pearl: 'การตรวจ CVA tenderness ต้องเคาะเปรียบเทียบทั้งสองข้างเสมอ เพื่อแยกอาการปวดกล้ามเนื้อหลังออกจากกรวยไตอักเสบหรือนิ่วอุดกั้นท่อไต',
-      },
-      back_lumbar: {
-        th: 'กระดูกสันหลังบั้นเอว (จุดเจาะน้ำไขสันหลัง L3–L5)',
-        en: 'Lumbar Spine (L1–L5 & LP Site)',
-        level: 'ระดับ L1–L5 (ขอบเชิงกราน = ช่อง L4–L5)',
-        bones: 'กระดูกสันหลังส่วนเอว L1–L5, แนวเส้นเชื่อมขอบบนเชิงกราน (Supracristal / Tuffier\'s line ตัดผ่าน L4)',
-        muscles: 'Erector spinae, Multifidus, Thoracolumbar fascia, Psoas major (ด้านลึก)',
-        organs: 'ปลายไขสันหลัง (Conus medullaris สิ้นสุดที่ระดับ L1–L2) และกลุ่มรากประสาทหางม้า (Cauda equina ระดับ L2–S5)',
-        pearl: 'การเจาะน้ำไขสันหลัง (Lumbar puncture) และบล็อกหลังทำที่ช่อง L3–L4 หรือ L4–L5 เพื่อหลีกเลี่ยงอันตรายต่อเนื้อไขสันหลังที่สิ้นสุดตั้งแต่ระดับ L1–L2',
-      },
-      back_sacral: {
-        th: 'กระเบนเหน็บและข้อต่อเชิงกราน (SI Joint)',
-        en: 'Sacral & Sacroiliac Region',
-        level: 'ระดับ S1–S5 (PSIS = ระดับ S2)',
-        bones: 'กระดูกกระเบนเหน็บ (Sacrum), รอยบุ๋มกระดูก PSIS (ระดับ S2 — ปลายถุงน้ำไขสันหลัง Dural sac), ข้อต่อ Sacroiliac, ก้นกบ (Coccyx)',
-        muscles: 'จุดเกาะต้น Gluteus maximus, Multifidus, Erector spinae',
-        organs: 'ข่ายประสาทกระเบนเหน็บ (Sacral plexus S1–S4 — ควบคุมหูรูดขับถ่าย), เส้นประสาท Pudendal nerve',
-        pearl: 'อาการชาบริเวณก้น-ฝีเย็บ (Saddle anesthesia) ร่วมกับกลั้นปัสสาวะไม่ได้คือภาวะฉุกเฉิน Cauda equina syndrome และกระเบนเหน็บคือตำแหน่งเกิดแผลกดทับบ่อยที่สุดในผู้ป่วยติดเตียง',
-      },
-      gluteal: {
-        th: 'สะโพก / จุดฉีดยาเข้ากล้ามสะโพก (IM)',
-        en: 'Gluteal Region (Upper Outer IM Site)',
-        level: 'Upper Outer Quadrant / Ventrogluteal',
-        bones: 'กระดูกเชิงกรานด้านหลัง (Ilium), ปุ่มรองนั่ง (Ischial tuberosity), Greater trochanter',
-        muscles: 'Gluteus maximus (เหยียดสะโพก), Gluteus medius & minimus (ประคองสะโพก), Piriformis',
-        organs: 'เส้นประสาท Sciatic nerve (ใหญ่ที่สุดในร่างกาย โผล่ใต้ Piriformis ผ่านส่วนล่างใน), Superior & Inferior gluteal vessels/nerves',
-        pearl: 'ตำแหน่งฉีดยาเข้ากล้ามเนื้อสะโพกที่ปลอดภัยคือ "ส่วนบนนอก" (Upper Outer Quadrant) หรือ Ventrogluteal site เพื่อไม่ให้เข็มโดนเส้นประสาท Sciatic ที่ทำให้เท้าตก (Foot drop)',
-      },
-
-      // --- UPPER LIMB (8) ---
-      shoulder_deltoid: {
-        th: 'หัวไหล่ / กล้ามเนื้อเดลทอยด์ (จุดฉีดวัคซีน)',
-        en: 'Shoulder & Deltoid Region (IM Vaccine)',
-        level: 'ใต้ Acromion 2–3 นิ้วมือ (กลาง Deltoid)',
-        bones: 'ปุ่มกระดูกไหล่ (Acromion), หัวและคอกระดูกต้นแขน (Head & Surgical neck of humerus), ข้อไหล่ (Glenohumeral joint)',
-        muscles: 'Deltoid (Anterior, Lateral, Posterior heads), กลุ่ม Rotator cuff ด้านลึก',
-        organs: 'เส้นประสาท Axillary nerve (พันรอบ Surgical neck), Posterior circumflex humeral artery, Subacromial bursa',
-        pearl: 'จุดฉีดวัคซีนมาตรฐานอยู่ที่กลางกล้ามเนื้อ Deltoid ใต้ปุ่ม Acromion ลงมา 2–3 นิ้วมือ เพื่อเลี่ยง Axillary nerve และข้อไหล่หลุดด้านหน้าอาจทำให้ชาบริเวณหัวไหล่ (Regimental badge area)',
-      },
-      axilla: {
-        th: 'รักแร้และร่างแหประสาทแขน',
-        en: 'Axilla & Brachial Plexus',
-        level: 'Axillary Apex – Anterior/Posterior Folds',
-        bones: 'หัวกระดูกต้นแขน, คอกระดูกสะบัก, ขอบข้างซี่โครงที่ 1–4',
-        muscles: 'Pectoralis major/minor (ผนังหน้า), Latissimus dorsi/Teres major/Subscapularis (ผนังหลัง), Serratus anterior (ผนังใน)',
-        organs: 'Axillary artery & vein, ร่างแหประสาทแขน (Brachial plexus cords & branches), ต่อมน้ำเหลืองรักแร้ 5 กลุ่ม (รับน้ำเหลืองจากเต้านมและแขน)',
-        pearl: 'การคลำต่อมน้ำเหลืองรักแร้เป็นส่วนสำคัญของการตรวจคัดกรองมะเร็งเต้านม และการใช้ไม้ค้ำยันกดรักแร้นานๆ อาจกด Radial nerve ทำให้เกิด Crutch palsy (ข้อมือตก)',
-      },
-      upper_arm_ant: {
-        th: 'ต้นแขนด้านหน้า (ไบเซปส์)',
-        en: 'Anterior Upper Arm (Biceps Brachii)',
-        level: 'Mid-Shaft Humerus (Anterior)',
-        bones: 'กระดูกต้นแขน (Humerus — ด้านหน้า)',
-        muscles: 'Biceps brachii (งอศอกและหงายฝ่ามือ), Brachialis, Coracobrachialis',
-        organs: 'หลอดเลือดแดง Brachial artery (วิ่งร่องด้านในของ Biceps — จุดวัดความดันและกดห้ามเลือด), Median nerve, Musculocutaneous nerve',
-        pearl: 'คลำชีพจร Brachial pulse ได้ที่ร่องด้านในของกล้ามเนื้อ Biceps และ Biceps reflex ใช้ตรวจการทำงานของรากประสาท C5–C6',
-      },
-      upper_arm_post: {
-        th: 'ต้นแขนด้านหลัง (ไตรเซปส์และเส้นประสาท Radial)',
-        en: 'Posterior Upper Arm (Triceps & Radial Nerve)',
-        level: 'Radial (Spiral) Groove of Humerus',
-        bones: 'ร่องเฉียงด้านหลังกระดูกต้นแขน (Radial / Spiral groove of humerus)',
-        muscles: 'Triceps brachii (Long, Lateral, Medial heads — เหยียดข้อศอก)',
-        organs: 'เส้นประสาท Radial nerve และหลอดเลือดแดง Profunda brachii artery (วางแนบกระดูกใน Spiral groove)',
-        pearl: 'กระดูกต้นแขนหักช่วงกลาง (Mid-shaft humeral fracture) หรือการนอนทับแขน (Saturday night palsy) จะบาดเจ็บ Radial nerve ทำให้ข้อมือและนิ้วตก (Wrist drop)',
-      },
-      cubital_fossa: {
-        th: 'ข้อพับศอกด้านหน้า (จุดเจาะเลือด)',
-        en: 'Cubital Fossa (Venipuncture Site)',
-        level: 'Anterior Elbow Crease (TAN)',
-        bones: 'ปลายล่างกระดูกต้นแขน (Trochlea & Capitulum), หัวกระดูก Radius',
-        muscles: 'Brachioradialis (ขอบนอก), Pronator teres (ขอบใน), เอ็น Biceps brachii (ตรงกลาง)',
-        organs: 'หลอดเลือดดำ Median cubital vein (ชั้นตื้น — จุดเจาะเลือด/เปิดเส้น IV), ชั้นลึกเรียงนอกเข้าใน: Biceps Tendon → Brachial Artery → Median Nerve (TAN)',
-        pearl: 'แผ่นพังผืด Bicipital aponeurosis วางคั่นใต้ Median cubital vein ช่วยปกป้อง Brachial artery และ Median nerve จากเข็มเจาะเลือด',
-      },
-      elbow_post: {
-        th: 'ข้อศอกด้านหลัง / ปุ่มกระดูกศอก',
-        en: 'Posterior Elbow (Olecranon & Cubital Tunnel)',
-        level: 'Olecranon & Medial/Lateral Epicondyles',
-        bones: 'ปุ่มศอก (Olecranon process of ulna), ปุ่มกระดูก Medial & Lateral epicondyles',
-        muscles: 'เอ็นปลาย Triceps brachii, จุดเกาะต้นของกลุ่มกล้ามเนื้องอ-เหยียดข้อมือ',
-        organs: 'เส้นประสาท Ulnar nerve (วิ่งในร่องหลัง Medial epicondyle — จุด "Funny bone"), ถุงน้ำ Olecranon bursa',
-        pearl: 'เคาะเอ็น Triceps เหนือปุ่มศอกใช้ตรวจรากประสาท C7 ส่วนเจ็บปุ่มกระดูกด้านนอกศอกคือ Tennis elbow (Lateral epicondylitis) และด้านในคือ Golfer\'s elbow',
-      },
-      forearm: {
-        th: 'แขนท่อนล่าง (กลุ่มงอ-เหยียดข้อมือ)',
-        en: 'Forearm (Flexors & Extensors)',
-        level: 'Radius (ฝั่งนิ้วโป้ง) & Ulna (ฝั่งนิ้วก้อย)',
-        bones: 'กระดูกปลายแขน Radius (ด้านนิ้วโป้ง) และ Ulna (ด้านนิ้วก้อย)',
-        muscles: 'ด้านหน้า: กลุ่มงอข้อมือ (Flexors, Pronator teres) | ด้านหลัง: กลุ่มเหยียดข้อมือ (Brachioradialis, Extensors)',
-        organs: 'หลอดเลือดแดง Radial & Ulnar arteries, เส้นประสาท Median, Ulnar และ Posterior interosseous nerve, หลอดเลือดดำ Cephalic & Basilic veins',
-        pearl: 'ท้องแขนด้านหน้าส่วนกลางเป็นตำแหน่งมาตรฐานในการฉีดทดสอบผิวหนังชั้นตื้น (Intradermal test เช่น ทดสอบแพ้ยา/Tuberculin) และเคาะ Brachioradialis reflex ตรวจ C5–C6',
-      },
-      wrist_hand: {
-        th: 'ข้อมือ (ชีพจร/อุโมงค์ข้อมือ) และมือ',
-        en: 'Wrist (Radial Pulse / Carpal Tunnel) & Hand',
-        level: 'Radial Pulse, Carpal Tunnel & Snuffbox',
-        bones: 'ปลายล่าง Radius & Ulna, กระดูกข้อมือ 8 ชิ้น (Scaphoid, Lunate, Pisiform ฯลฯ), Metacarpals & Phalanges',
-        muscles: 'เอ็น Flexor/Extensor, กล้ามเนื้อเนินนิ้วโป้ง (Thenar — Median), เนินนิ้วก้อย (Hypothenar — Ulnar), Interossei',
-        organs: 'Radial artery (จับชีพจรฝั่งนิ้วโป้งและพื้น Anatomical snuffbox), Median nerve (ใน Carpal tunnel), Ulnar nerve/artery (Guyon\'s canal), Palmar arches',
-        pearl: 'ชา 3 นิ้วครึ่งฝั่งนิ้วโป้งตอนกลางคืนคือ Carpal tunnel syndrome ส่วนล้มเอามือยันพื้นแล้วกดเจ็บในแอ่ง Anatomical snuffbox ต้องระวังกระดูก Scaphoid หัก (เสี่ยงเนื้อตาย AVN)',
-      },
-
-      // --- LOWER LIMB (9) ---
-      inguinal_femoral: {
-        th: 'ขาหนีบ / สามเหลี่ยมฟีมอรัล (NAVEL)',
-        en: 'Inguinal & Femoral Triangle',
-        level: 'Mid-Inguinal Point (ASIS ↔ Pubis)',
-        bones: 'เอ็นขาหนีบ (Inguinal ligament), หัวกระดูกต้นขา (Femoral head), Pubic tubercle',
-        muscles: 'Sartorius (ขอบนอก), Adductor longus (ขอบใน), Iliopsoas & Pectineus (พื้น)',
-        organs: 'เรียงจากนอกเข้าใน: Femoral Nerve → Femoral Artery → Femoral Vein → Empty space → Lymphatics (NAVEL)',
-        pearl: 'จำสูตร "NAVEL" จากนอกเข้าใน จุดจับชีพจร Femoral pulse อยู่กึ่งกลางระหว่าง ASIS กับ Pubic symphysis เป็นจุดทำหัตถการสวนหัวใจ/เจาะเลือด และตรวจไส้เลื่อนขาหนีบ',
-      },
-      thigh_ant: {
-        th: 'ต้นขาด้านหน้า (ควอดริเซปส์)',
-        en: 'Anterior Thigh (Quadriceps)',
-        level: 'Anterior Femoral Shaft',
-        bones: 'กระดูกต้นขา (Femur — กระดูกที่ยาวและแข็งแรงที่สุดในร่างกาย)',
-        muscles: 'Quadriceps femoris (Rectus femoris, Vastus medialis/lateralis/intermedius — เหยียดเข่า), Sartorius',
-        organs: 'หลอดเลือด Femoral artery/vein (ผ่าน Adductor canal ด้านใน), เส้นประสาท Femoral nerve, Great saphenous vein (ด้านใน)',
-        pearl: 'กระดูกต้นขาหัก (Femoral shaft fracture) สามารถเสียเลือดซ่อนในช่องกล้ามเนื้อต้นขาได้ถึง 1–1.5 ลิตร จนเกิดภาวะช็อกได้แม้ไม่มีเลือดออกภายนอก',
-      },
-      thigh_lat: {
-        th: 'ต้นขาด้านข้าง (Vastus Lateralis / จุดปัก EpiPen)',
-        en: 'Lateral Thigh (Vastus Lateralis IM Site)',
-        level: '1/3 กลางต้นขาด้านนอก (Safe IM / EpiPen)',
-        bones: 'ปุ่มกระดูก Greater trochanter ด้านบน, ด้านนอกกระดูก Femur',
-        muscles: 'Vastus lateralis, Tensor fasciae latae (TFL), แถบเอ็น Iliotibial band (ITB)',
-        organs: 'ไม่มีหลอดเลือดใหญ่หรือเส้นประสาทสั่งการหลักพาดผ่านชั้นกลาง มีเพียง Lateral femoral cutaneous nerve ด้านบน',
-        pearl: 'บริเวณ 1/3 กลางของต้นขาด้านข้าง (Vastus lateralis) คือจุดฉีดยาเข้ากล้ามที่ปลอดภัยที่สุด เช่น การปักเข็ม Epinephrine (EpiPen) ในภาวะแพ้รุนแรง Anaphylaxis และฉีดวัคซีนเด็กเล็ก',
-      },
-      thigh_post: {
-        th: 'ต้นขาด้านหลัง (แฮมสตริงและเส้นประสาท Sciatic)',
-        en: 'Posterior Thigh (Hamstrings & Sciatic)',
-        level: 'Posterior Femur / แนวเส้นประสาท Sciatic',
-        bones: 'ด้านหลังกระดูกต้นขา (Linea aspera of femur), ปุ่มรองนั่ง Ischial tuberosity',
-        muscles: 'กลุ่ม Hamstrings (Biceps femoris ด้านนอก, Semitendinosus & Semimembranosus ด้านใน — งอเข่าและเหยียดสะโพก)',
-        organs: 'เส้นประสาท Sciatic nerve (วิ่งกลางต้นขาด้านหลังก่อนแยกเหนือข้อพับเข่า), Profunda femoris perforating arteries',
-        pearl: 'อาการปวดร้าวแปลบจากหลังลงต้นขาด้านหลังไปจนถึงน่องและเท้า (Sciatica / Straight Leg Raise positive) มักเกิดจากหมอนรองกระดูก L4–L5 หรือ L5–S1 กดทับรากประสาท',
-      },
-      knee_ant: {
-        th: 'หัวเข่าด้านหน้า / กระดูกสะบ้า',
-        en: 'Anterior Knee (Patellar Region)',
-        level: 'Patellar Tendon (Reflex L3–L4)',
-        bones: 'กระดูกสะบ้า (Patella), ปลายล่าง Femur, ปุ่มกระดูกหน้าแข้ง (Tibial tuberosity), เอ็นไขว้หน้า-หลัง (ACL/PCL) และ Meniscus',
-        muscles: 'Quadriceps tendon, Patellar ligament, Pes anserinus (ด้านในเข่า)',
-        organs: 'ข้อเข่า (Synovial knee joint), Prepatellar bursa, Genicular arterial anastomosis',
-        pearl: 'การเคาะเอ็นใต้สะบ้า (Patellar reflex) ตรวจการทำงานของรากประสาท L3–L4 ส่วนภาวะน้ำในข้อเข่าตรวจได้ด้วย Patellar tap และเอ็น ACL ขาดตรวจด้วย Lachman test',
-      },
-      popliteal: {
-        th: 'ข้อพับเข่าด้านหลัง (Popliteal Fossa)',
-        en: 'Popliteal Fossa',
-        level: 'Posterior Knee Diamond',
-        bones: 'ด้านหลังข้อเข่า (Popliteal surface of femur & tibia)',
-        muscles: 'ขอบบน: Biceps femoris (นอก), Semimembranosus/Semitendinosus (ใน) | ขอบล่าง: Gastrocnemius 2 หัว',
-        organs: 'เรียงจากตื้นลงลึก: Tibial nerve (ตื้นสุด) → Popliteal vein → Popliteal artery (ลึกสุดชิดกระดูก), Common fibular nerve (ขอบนอก)',
-        pearl: 'คลำชีพจร Popliteal pulse โดยงอเข่าเล็กน้อยแล้วกดลึกตรงกลางข้อพับ และก้อนถุงน้ำนูนด้านหลังข้อพับเข่าที่พบบ่อยในข้อเข่าเสื่อมคือ Baker\'s cyst',
-      },
-      shin_ant: {
-        th: 'หน้าแข้ง (Tibialis Anterior)',
-        en: 'Anterior Shin (Tibialis Anterior)',
-        level: 'Anterior Tibia & Fibular Neck',
-        bones: 'กระดูกหน้าแข้ง (Tibia — สันกระดูกอยู่ชิดผิวหนัง) และกระดูกน่อง (Fibula ด้านนอก)',
-        muscles: 'Tibialis anterior (กระดกข้อเท้า), Extensor hallucis/digitorum longus, Fibularis (Peroneus) longus/brevis',
-        organs: 'Anterior tibial artery, Deep fibular nerve และ Common fibular nerve (พาดตื้นรอบคอกระดูก Fibula ใต้เข่าด้านนอก)',
-        pearl: 'Common fibular nerve บาดเจ็บได้ง่ายรอบคอกระดูก Fibula (เช่น ใส่เฝือกแน่น) ทำให้กระดกเท้าไม่ขึ้น (Foot drop) และหน้าแข้งคือตำแหน่งมาตรฐานสำหรับกดตรวจอาการขาบวม (Pitting edema)',
-      },
-      calf_post: {
-        th: 'น่องและเอ็นร้อยหวาย',
-        en: 'Posterior Calf (Gastrocnemius & Achilles)',
-        level: 'Achilles Tendon (Reflex S1)',
-        bones: 'ด้านหลังกระดูก Tibia และ Fibula',
-        muscles: 'Gastrocnemius, Soleus (รวมเป็นเอ็นร้อยหวาย Achilles tendon), Tibialis posterior, Flexor digitorum/hallucis longus',
-        organs: 'หลอดเลือดดำลึกของน่อง (Deep calf veins), Posterior tibial artery, Tibial nerve, Sural nerve',
-        pearl: 'น่องบวมแดงร้อนปวดตึงข้างเดียวต้องรีบประเมินลิ่มเลือดอุดตันหลอดเลือดดำลึก (DVT — เสี่ยงหลุดอุดปอด PE) และเคาะเอ็นร้อยหวายใช้ตรวจรากประสาท S1',
-      },
-      ankle_foot: {
-        th: 'ข้อเท้า ตาตุ่ม และเท้า (ชีพจรหลังเท้า)',
-        en: 'Ankle (Malleoli) & Foot (Dorsalis Pedis)',
-        level: 'Malleoli, Posterior Tibial & Dorsalis Pedis',
-        bones: 'ตาตุ่มใน (Tibia), ตาตุ่มนอก (Fibula — ต่ำกว่าตาตุ่มใน), Talus, ส้นเท้า (Calcaneus), Metatarsals & Phalanges',
-        muscles: 'เอ็นผ่าน Tarsal tunnel หลังตาตุ่มใน, เอ็นข้อเท้าด้านนอก (ATFL), พังผืดฝ่าเท้า (Plantar fascia)',
-        organs: 'หลอดเลือดแดง Dorsalis pedis artery (จับชีพจรหลังเท้านอกต่อเอ็น EHL), Posterior tibial artery (จับชีพจรหลังตาตุ่มใน), Great saphenous vein (หน้าตาตุ่มใน)',
-        pearl: 'การคลำชีพจร Dorsalis pedis ที่หลังเท้าและ Posterior tibial หลังตาตุ่มใน ใช้ประเมินหลอดเลือดแดงส่วนปลายอุดตัน (PAD) โดยเฉพาะในผู้ป่วยเบาหวาน ส่วนข้อเท้าพลิกเข้าในมักฉีกเอ็น ATFL',
-      },
-    };
-
-    // Proportion presets for unrigged / fallback / user-selected mode (normalized H = 1.75m)
-    const PROPORTION_PRESETS = {
-      anime: {
-        label: 'Anime Body Fit',
-        yChin: 1.505,
-        yNeckBase: 1.425,
-        yPubis: 0.915,
-        yCrotch: 0.875,
-        yKnee: 0.50,
-        yAnkle: 0.165,
-        torsoHalfWidth: 0.132,
-      },
-      realistic: {
-        label: 'Realistic Body Fit',
-        yChin: 1.52,
-        yNeckBase: 1.435,
-        yPubis: 0.835,
-        yCrotch: 0.795,
-        yKnee: 0.47,
-        yAnkle: 0.14,
-        torsoHalfWidth: 0.145,
-      },
-    };
-
-    // Clean, Well-Spaced Reference Landmarks (9 Front + 5 Back)
-    const LANDMARK_PRESETS = [
-      // Front
-      { zone: 'neck_thyroid', label: 'ไทรอยด์', side: 'front', kind: 'thyroid', rx: 0.0 },
-      { zone: 'sternal_angle', label: 'มุมสันอก T4', side: 'front', kind: 'sternalAngle', rx: 0.0 },
-      { zone: 'heart_mitral', label: 'หัวใจ (PMI)', side: 'front', kind: 'midChest', rx: 0.48 },
-      { zone: 'right_hypochondriac', label: 'ตับ/RUQ', side: 'front', kind: 'upperAbd', rx: -0.62 },
-      { zone: 'epigastric', label: 'ลิ้นปี่', side: 'front', kind: 'upperAbd', rx: 0.0 },
-      { zone: 'left_hypochondriac', label: 'ม้าม/LUQ', side: 'front', kind: 'upperAbd', rx: 0.62 },
-      { zone: 'umbilical', label: 'สะดือ', side: 'front', kind: 'umbilicus', rx: 0.0 },
-      { zone: 'right_iliac', label: 'ไส้ติ่ง RLQ', side: 'front', kind: 'lowerAbd', rx: -0.56 },
-      { zone: 'hypogastric', label: 'กระเพาะปัสสาวะ', side: 'front', kind: 'pubis', rx: 0.0 },
-      // Back
-      { zone: 'back_scapular', label: 'สะบัก/ปอด', side: 'back', kind: 'upperBack', rx: -0.55 },
-      { zone: 'cva_right', label: 'ไตขวา CVA', side: 'back', kind: 'cva', rx: -0.50 },
-      { zone: 'cva_left', label: 'ไตซ้าย CVA', side: 'back', kind: 'cva', rx: 0.50 },
-      { zone: 'back_lumbar', label: 'L4-L5 LP', side: 'back', kind: 'lumbar', rx: 0.0 },
-      { zone: 'gluteal', label: 'สะโพก IM', side: 'back', kind: 'gluteal', rx: -0.56 },
-    ];
-
-    // Interactive Clinical Quiz Pool
-    const QUIZ_POOL = [
-      { zone: 'neck_thyroid', ask: 'ต่อมไทรอยด์และจุดเจาะคอ Cricothyrotomy (กึ่งกลางลำคอ)' },
-      { zone: 'neck_carotid', ask: 'จุดจับชีพจร Carotid และแทงสายสวน IJV (ด้านข้างลำคอ)' },
-      { zone: 'neck_supraclavicular', ask: 'แอ่งเหนือไหปลาร้า / Virchow\'s node' },
-      { zone: 'sternal_angle', ask: 'มุมสันอก Angle of Louis ระดับ T4–T5 / ซี่โครงที่ 2' },
-      { zone: 'heart_aortic', ask: 'จุดฟังเสียงลิ้นหัวใจ Aortic area (2nd R ICS)' },
-      { zone: 'heart_pulmonic', ask: 'จุดฟังเสียงลิ้นหัวใจ Pulmonic area (2nd L ICS)' },
-      { zone: 'heart_mitral', ask: 'จุดฟังเสียงยอดหัวใจ PMI / ลิ้น Mitral (5th L ICS MCL)' },
-      { zone: 'epigastric', ask: 'ลิ้นปี่ — กระเพาะอาหาร/ตับอ่อน (Epigastric)' },
-      { zone: 'right_hypochondriac', ask: 'จุดตรวจ Murphy\'s sign ตับและถุงน้ำดี (ชายโครงขวา)' },
-      { zone: 'left_hypochondriac', ask: 'ตำแหน่งม้าม / Kehr\'s sign (ชายโครงซ้าย)' },
-      { zone: 'umbilical', ask: 'รอบสะดือ / ลำไส้เล็ก Dermatome T10 (Umbilical)' },
-      { zone: 'right_iliac', ask: 'McBurney\'s point ตำแหน่งไส้ติ่ง (ท้องน้อยขวา RLQ)' },
-      { zone: 'left_iliac', ask: 'ลำไส้ใหญ่ส่วนคด Sigmoid colon (ท้องน้อยซ้าย LLQ)' },
-      { zone: 'hypogastric', ask: 'กระเพาะปัสสาวะและมดลูก (เหนือหัวหน่าว)' },
-      { zone: 'cva_right', ask: 'จุดเคาะตรวจไตขวาด้านหลัง (Right CVA)' },
-      { zone: 'cva_left', ask: 'จุดเคาะตรวจไตซ้ายด้านหลัง (Left CVA)' },
-      { zone: 'back_lumbar', ask: 'แนวเจาะน้ำไขสันหลัง L3–L5 (กระดูกสันหลังบั้นเอว)' },
-      { zone: 'gluteal', ask: 'จุดฉีดยาเข้ากล้ามสะโพก Upper Outer Quadrant' },
-      { zone: 'shoulder_deltoid', ask: 'จุดฉีดวัคซีนต้นแขนบน (Deltoid)' },
-      { zone: 'cubital_fossa', ask: 'จุดเจาะเลือด Median cubital vein (ข้อพับศอกด้านหน้า)' },
-      { zone: 'wrist_hand', ask: 'จุดจับชีพจร Radial pulse / Carpal tunnel (ข้อมือ)' },
-      { zone: 'thigh_lat', ask: 'จุดปักเข็ม EpiPen Vastus lateralis (ต้นขาด้านข้าง)' },
-      { zone: 'knee_ant', ask: 'จุดเคาะ Patellar reflex L3–L4 (หัวเข่าด้านหน้า)' },
-      { zone: 'calf_post', ask: 'จุดเคาะ Achilles reflex S1 / คัดกรอง DVT (น่อง)' },
-    ];
-
-    // =========================================================================
-    // 2. APPLICATION STATE & CALIBRATION DATA
-    // =========================================================================
-    const state = {
-      xrayClothes: false,
-      showLandmarks: false,
-      showGuides: false,
-      quizMode: false,
-      quizScore: 0,
-      quizStreak: 0,
-      quizTarget: null,
-      presetKey: 'anime',
-      yOffset: 0,
-      torsoScale: 1.0,
-      // 2-Tap Manual Calibration State (0 = off, 1 = waiting NeckBase, 2 = waiting Pubis)
-      manualCalibStep: 0,
-      manualNeckY: null,
-      manualPubisY: null,
-      hasManualCalib: false,
-      // Validated skeleton data
-      hasSkeleton: false,
-      validatedBoneCount: 0,
-      joints: {},
-      zTorsoMid: 0,
-      calibBadgeText: 'Ready',
-      // Base anchors (before offset/scale) & active anchors (after offset/scale)
-      baseAnchors: null,
-      anchors: {
-        yHeadTop: 1.75,
-        yChin: 1.505,
-        yNeckBase: 1.425,
-        yClavicle: 1.405,
-        ySternalAngle: 1.343,
-        yMidChest: 1.267,
-        yXiphoid: 1.216,
-        ySubcostal: 1.119,
-        yUmbilicus: 1.078,
-        yIntertubercular: 1.032,
-        yPubis: 0.930,
-        yCrotch: 0.875,
-        yKnee: 0.50,
-        yAnkle: 0.165,
-        torsoSpan: 0.51,
-        torsoHalfWidth: 0.132,
-        zTorsoMid: 0,
-      },
-      innerMeshes: [],
-      outerMeshes: [],
-      allMeshes: [],
-      outerOrigState: new Map(),
-      landmarkMarkers: [],
-    };
-
-    // Three.js Globals
-    let scene, camera, renderer, controls;
-    let activeModelGroup = null;
-    let guideGroup = null;
-    let tempCalibRing = null;
-    let pinGroup = null;
-    let rippleRingMesh = null;
-    let pulseStartTime = 0;
-
-    const raycaster = new THREE.Raycaster();
-    const pointerDownPos = new THREE.Vector2();
-    let pointerDownTime = 0;
-    const clock = new THREE.Clock();
-
-    // GLTF + Draco + Meshopt Loader
-    const gltfLoader = new GLTFLoader();
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-    gltfLoader.setDRACOLoader(dracoLoader);
-    gltfLoader.setMeshoptDecoder(MeshoptDecoder);
-
-    // =========================================================================
-    // 3. THREE.JS SCENE & SURFACE-HUGGING PROBE MARKER
-    // =========================================================================
-    function initScene() {
-      const container = document.getElementById('canvas-wrap');
-
-      scene = new THREE.Scene();
-      scene.fog = new THREE.FogExp2(0x0b090e, 0.068);
-
-      camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.04, 40);
-      camera.position.set(0, 1.12, 2.38);
-
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
-      container.appendChild(renderer.domElement);
-
-      // Studio Reflections & Balanced 3-Point Lighting
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-      pmrem.dispose();
-
-      scene.add(new THREE.HemisphereLight(0xfafafa, 0x1c1424, 0.92));
-
-      const keyLight = new THREE.DirectionalLight(0xffffff, 1.32);
-      keyLight.position.set(2.2, 3.8, 3.2);
-      scene.add(keyLight);
-
-      const rimLight = new THREE.DirectionalLight(0xf43f5e, 0.65);
-      rimLight.position.set(-2.4, 2.2, -2.8);
-      scene.add(rimLight);
-
-      const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.45);
-      fillLight.position.set(-2.5, 1.6, 2.0);
-      scene.add(fillLight);
-
-      controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 1.05, 0);
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.07;
-      controls.minDistance = 0.35;
-      controls.maxDistance = 5.2;
-      controls.maxPolarAngle = Math.PI * 0.94;
-      controls.update();
-
-      buildSubtleFloor();
-      buildSurfaceProbeMarker();
-
-      guideGroup = new THREE.Group();
-      guideGroup.visible = false;
-      scene.add(guideGroup);
-
-      window.addEventListener('resize', onResize);
-      renderer.domElement.addEventListener('pointerdown', onPointerDown);
-      renderer.domElement.addEventListener('pointerup', onPointerUp);
-    }
-
-    function buildSubtleFloor() {
-      const floorGrp = new THREE.Group();
-      const rings = [
-        { r: 0.36, color: 0xf43f5e, op: 0.42 },
-        { r: 0.78, color: 0x52525b, op: 0.18 },
-        { r: 1.25, color: 0x3f3f46, op: 0.12 },
-      ];
-      rings.forEach(({ r, color, op }) => {
-        const mesh = new THREE.Mesh(
-          new THREE.RingGeometry(r - 0.003, r + 0.003, 64),
-          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, side: THREE.DoubleSide })
-        );
-        mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = 0.001;
-        floorGrp.add(mesh);
-      });
-      scene.add(floorGrp);
-    }
-
-    /**
-     * Flush Surface-Hugging Anatomical Probe Marker:
-     * Flat outer target ring + bright inner target ring + subtle center dot + animated surface ripple.
-     * Uses depthTest: true + polygonOffset so it hugs the tapped tangent plane and NEVER bleeds through the back!
-     */
-    function buildSurfaceProbeMarker() {
-      pinGroup = new THREE.Group();
-      pinGroup.visible = false;
-
-      const makeFlushMat = (color, opacity = 1) => new THREE.MeshBasicMaterial({
-        color,
-        transparent: opacity < 1,
-        opacity,
-        side: THREE.DoubleSide,
-        depthTest: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-        polygonOffsetUnits: -2,
-      });
-
-      // 1. Subtle glowing center dot
-      const centerDot = new THREE.Mesh(new THREE.CircleGeometry(0.0036, 20), makeFlushMat(0xffffff, 0.98));
-      centerDot.position.z = 0.0005;
-      pinGroup.add(centerDot);
-
-      // 2. Bright crimson inner target ring
-      const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.0052, 0.0086, 28), makeFlushMat(0xf43f5e, 0.96));
-      innerRing.position.z = 0.0003;
-      pinGroup.add(innerRing);
-
-      // 3. Crisp outer target ring
-      const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.0125, 0.0155, 36), makeFlushMat(0xfda4af, 0.9));
-      outerRing.position.z = 0.0002;
-      pinGroup.add(outerRing);
-
-      // 4. Animated expanding surface ripple ring
-      rippleRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.016, 0.0195, 36), makeFlushMat(0xf43f5e, 0.85));
-      rippleRingMesh.position.z = 0.0001;
-      pinGroup.add(rippleRingMesh);
-
-      scene.add(pinGroup);
-    }
-
-    function placeSurfaceMarker(worldPoint, worldNormal) {
-      const n = worldNormal.clone().normalize();
-      // Offset +3mm along true outward surface normal & orient flat onto surface tangent plane
-      const pos = worldPoint.clone().addScaledVector(n, 0.003);
-      pinGroup.position.copy(pos);
-      pinGroup.lookAt(pos.clone().add(n));
-      pinGroup.visible = true;
-      pulseStartTime = clock.getElapsedTime();
-    }
-
-    // =========================================================================
-    // 4. BULLETPROOF UNIVERSAL NORMALIZATION & AUTO-CALIBRATION ENGINE
-    // =========================================================================
-    const BONE_BLACKLIST_RE = /hair|cloth|skirt|dress|cape|ribbon|tail|wing|breast|boob|oppai|chest_l|chest_r|eye|brow|lash|lip|mouth|tongue|jaw|ear|weapon|prop|acc|flower|feather|sleeve|coat|hat|finger|thumb|index|middle|ring|pinky|toe|nub|end|twist|helper|ik|pole|target/i;
-
-    function isOuterClothesMesh(mesh) {
-      const n = (mesh.name || '').toLowerCase();
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const mn = mats.map((m) => (m?.name || '').toLowerCase()).join(' ');
-      const s = `${n} ${mn}`;
-      return /cloth|hair|bang|braid|ponytail|flower|petal|feather|metal|skirt|dress|cape|cloak|veil|ribbon|ornament|hat|jacket|coat|sleeve|wing|butterfly|shawl|scarf|bow|frill|lace|pouch|belt|weapon|prop|acc|deco|halo|fx|glow/i.test(s);
-    }
-
-    function isInnerBodyMesh(mesh) {
-      if (isOuterClothesMesh(mesh)) return false;
-      const n = (mesh.name || '').toLowerCase();
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const mn = mats.map((m) => (m?.name || '').toLowerCase()).join(' ');
-      const s = `${n} ${mn}`;
-      return /body|skin|face|head|torso|neck|arm|hand|leg|thigh|foot|ear|eye|mouth|pants|tacet|bandage|stocking|tight/i.test(s);
-    }
-
-    function percentile(sortedArr, p) {
-      if (!sortedArr.length) return 0;
-      const idx = THREE.MathUtils.clamp(Math.floor(sortedArr.length * p), 0, sortedArr.length - 1);
-      return sortedArr[idx];
-    }
-
-    function updateAllSkeletons(root) {
-      root.updateMatrixWorld(true);
-      root.traverse((c) => {
-        if (c.isSkinnedMesh && c.skeleton) {
-          c.skeleton.update();
-        }
-      });
-    }
-
-    /**
-     * Sample true posed world-space vertices (handles SkinnedMesh bind-pose vs posed seamlessly).
-     */
-    function sampleWorldVertices(meshes, maxSamples = 20000) {
-      let totalVerts = 0;
-      meshes.forEach((m) => {
-        const attr = m.geometry?.attributes?.position;
-        if (attr) totalVerts += attr.count;
-      });
-      const stride = Math.max(1, Math.floor(totalVerts / maxSamples));
-      const pts = [];
-      const v = new THREE.Vector3();
-
-      meshes.forEach((m) => {
-        const attr = m.geometry?.attributes?.position;
-        if (!attr) return;
-        const isSkinned = Boolean(m.isSkinnedMesh && typeof m.getVertexPosition === 'function');
-        for (let i = 0; i < attr.count; i += stride) {
-          if (isSkinned) {
-            m.getVertexPosition(i, v);
-          } else {
-            v.fromBufferAttribute(attr, i);
-          }
-          v.applyMatrix4(m.matrixWorld);
-          if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
-            pts.push(v.clone());
-          }
-        }
-      });
-      return pts;
-    }
-
-    /**
-     * Collect all unique bones in a model (from SkinnedMesh skeletons + scene graph).
-     */
-    function collectAllBones(root) {
-      const set = new Set();
-      root.traverse((obj) => {
-        if (obj.isBone) set.add(obj);
-        if (obj.isSkinnedMesh && obj.skeleton) {
-          obj.skeleton.bones.forEach((b) => set.add(b));
-        }
-      });
-      return Array.from(set);
-    }
-
-    /**
-     * Auto-Facing Check: Ensure character ALWAYS faces +Z.
-     */
-    function autoOrientToPlusZ(model, bones, bodyPts) {
-      let shouldFlip = false;
-      let decided = false;
-
-      // Method 1: Foot -> Toe bone Z direction
-      if (bones.length > 0) {
-        const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
-        const footBones = bones.filter((b) => /\bfoot\b|lfoot|rfoot|_foot/i.test(b.name) && !/ik|target|pole/i.test(b.name));
-        const toeBones = bones.filter((b) => /toe/i.test(b.name) && !/ik|target|pole|end|nub/i.test(b.name));
-        if (footBones.length > 0 && toeBones.length > 0) {
-          const avgFootZ = footBones.reduce((s, b) => s + wp(b).z, 0) / footBones.length;
-          const avgToeZ = toeBones.reduce((s, b) => s + wp(b).z, 0) / toeBones.length;
-          if (Math.abs(avgToeZ - avgFootZ) > 0.005) {
-            shouldFlip = avgToeZ < avgFootZ;
-            decided = true;
-          }
-        }
-
-        // Method 2: Left vs Right UpperArm / Thigh X polarity (When facing +Z, Anatomical Left is +X, Right is -X)
-        if (!decided) {
-          const findLR = (re) => {
-            const cands = bones.filter((b) => re.test(b.name) && !BONE_BLACKLIST_RE.test(b.name));
-            const L = cands.find((b) => /(^|[\s._-])(l|left)([\s._-]|$)|_l$|^l_|bip001l|j_bip_l/i.test(b.name));
-            const R = cands.find((b) => /(^|[\s._-])(r|right)([\s._-]|$)|_r$|^r_|bip001r|j_bip_r/i.test(b.name));
-            return (L && R) ? { lx: wp(L).x, rx: wp(R).x } : null;
-          };
-          const lr = findLR(/upper[\s_-]?arm|uparm|arm_01|thigh|upleg/i);
-          if (lr && Math.abs(lr.lx - lr.rx) > 0.05) {
-            shouldFlip = lr.lx < lr.rx;
-            decided = true;
-          }
-        }
-      }
-
-      // Method 3: Foot vertex protrusion vs calf vertices (for unrigged GLBs)
-      if (!decided && bodyPts.length > 80) {
-        const ys = bodyPts.map((p) => p.y).sort((a, b) => a - b);
-        const y0 = percentile(ys, 0.005);
-        const y1 = percentile(ys, 0.99);
-        const span = Math.max(0.1, y1 - y0);
-        let footZ = 0, footN = 0, calfZ = 0, calfN = 0;
-        for (const p of bodyPts) {
-          const ry = (p.y - y0) / span;
-          if (ry < 0.055) { footZ += p.z; footN++; }
-          else if (ry > 0.09 && ry < 0.18) { calfZ += p.z; calfN++; }
-        }
-        if (footN > 10 && calfN > 10) {
-          shouldFlip = (footZ / footN) < (calfZ / calfN) - 0.005;
-        }
-      }
-
-      if (shouldFlip) {
-        model.rotation.y += Math.PI;
-        updateAllSkeletons(model);
-      }
-    }
-
-    /**
-     * Step 1: True Skinned World-Space Bounds & Normalization (H = 1.75m, yFeet = 0, centered X=0, Z=0).
-     * Strictly ignores wide capes/skirts and tall hair ornaments (e.g. Shorekeeper's feather ornament).
-     */
-    function normalizeModelToStandardHeight(model) {
-      updateAllSkeletons(model);
-      const bones = collectAllBones(model);
-
-      // Prefer inner body meshes when substantial, otherwise all meshes
-      const innerPts = state.innerMeshes.length > 0 ? sampleWorldVertices(state.innerMeshes, 16000) : [];
-      const allPts = sampleWorldVertices(state.allMeshes, 20000);
-      const refPts = innerPts.length >= 400 ? innerPts : allPts;
-
-      // Auto-orient facing +Z first
-      autoOrientToPlusZ(model, bones, refPts);
-
-      // Re-sample after potential 180° flip
-      const ptsAfterFlip = innerPts.length >= 400
-        ? sampleWorldVertices(state.innerMeshes, 16000)
-        : sampleWorldVertices(state.allMeshes, 20000);
-      const allPtsAfterFlip = sampleWorldVertices(state.allMeshes, 20000);
-
-      // Compute rough vertical span & median torso X/Z
-      const allYs = allPtsAfterFlip.map((p) => p.y).sort((a, b) => a - b);
-      const roughMinY = percentile(allYs, 0.005);
-      const roughMaxY = percentile(allYs, 0.995);
-      const roughSpan = Math.max(0.05, roughMaxY - roughMinY);
-
-      const torsoXs = [];
-      const torsoZs = [];
-      for (const p of ptsAfterFlip) {
-        const ry = (p.y - roughMinY) / roughSpan;
-        if (ry >= 0.52 && ry <= 0.82) {
-          torsoXs.push(p.x);
-          torsoZs.push(p.z);
-        }
-      }
-      torsoXs.sort((a, b) => a - b);
-      torsoZs.sort((a, b) => a - b);
-      const medX = torsoXs.length ? percentile(torsoXs, 0.5) : 0;
-      const medZ = torsoZs.length ? percentile(torsoZs, 0.5) : 0;
-
-      // yFeet: 0.5th percentile of vertex Y (ignoring stray low outliers)
-      const refYs = ptsAfterFlip.map((p) => p.y).sort((a, b) => a - b);
-      const yFeetRaw = Math.min(percentile(allYs, 0.005), percentile(refYs, 0.005));
-
-      // yHeadTop: 99.0th percentile of vertex Y inside central horizontal column (excludes hairpins/feathers/halos!)
-      const colRadius = roughSpan * 0.11;
-      const centralYs = [];
-      const headPool = innerPts.length >= 400 ? ptsAfterFlip : allPtsAfterFlip;
-      for (const p of headPool) {
-        if (Math.abs(p.x - medX) <= colRadius && Math.abs(p.z - medZ) <= colRadius * 1.15) {
-          centralYs.push(p.y);
-        }
-      }
-      centralYs.sort((a, b) => a - b);
-      const yHeadTopRaw = centralYs.length >= 30 ? percentile(centralYs, 0.99) : percentile(refYs, 0.99);
-
-      const measuredHeight = Math.max(0.05, yHeadTopRaw - yFeetRaw);
-      const scaleFactor = 1.75 / measuredHeight;
-      model.scale.multiplyScalar(scaleFactor);
-      updateAllSkeletons(model);
-
-      // Re-sample post-scale for exact centering at X=0, Z=0 and feet at Y=0
-      const postRefPts = state.innerMeshes.length >= 1 && innerPts.length >= 400
-        ? sampleWorldVertices(state.innerMeshes, 14000)
-        : sampleWorldVertices(state.allMeshes, 16000);
-      const postAllPts = sampleWorldVertices(state.allMeshes, 16000);
-
-      const postAllYs = postAllPts.map((p) => p.y).sort((a, b) => a - b);
-      const postRefYs = postRefPts.map((p) => p.y).sort((a, b) => a - b);
-      const postFeetY = Math.min(percentile(postAllYs, 0.005), percentile(postRefYs, 0.005));
-      const postTopY = percentile(postRefYs, 0.99);
-      const postSpan = Math.max(0.5, postTopY - postFeetY);
-
-      const cXs = [];
-      const cZs = [];
-      for (const p of postRefPts) {
-        const ry = (p.y - postFeetY) / postSpan;
-        if (ry >= 0.52 && ry <= 0.82) {
-          cXs.push(p.x);
-          cZs.push(p.z);
-        }
-      }
-      cXs.sort((a, b) => a - b);
-      cZs.sort((a, b) => a - b);
-      const centerX = cXs.length ? percentile(cXs, 0.5) : 0;
-      const centerZ = cZs.length ? percentile(cZs, 0.5) : 0;
-
-      model.position.x -= centerX;
-      model.position.z -= centerZ;
-      model.position.y -= postFeetY;
-
-      // Mandatory post-normalization update BEFORE reading any bone positions!
-      updateAllSkeletons(model);
-
-      // Compute final median torso Z in normalized space for fallback zTorsoMid
-      const finalPts = postRefPts.map((p) => new THREE.Vector3(p.x - centerX, p.y - postFeetY, p.z - centerZ));
-      const fZs = finalPts.filter((p) => p.y >= 0.90 && p.y <= 1.42).map((p) => p.z).sort((a, b) => a - b);
-      state.zTorsoMid = fZs.length ? percentile(fZs, 0.5) : 0;
-    }
-
-    /**
-     * Step 2: Validated Skeleton Bone Reading WITH STRICT ANATOMICAL SANITY GUARDS.
-     * Guarantees no root bone, skirt bone, hair bone, or floating helper can EVER corrupt calibration!
-     */
-    function extractValidatedSkeleton(model) {
-      updateAllSkeletons(model);
-      const bones = collectAllBones(model);
-      if (bones.length < 6) return { joints: {}, count: 0 };
-
-      const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
-
-      const cleanName = (raw) => (raw || '')
-        .toLowerCase()
-        .replace(/mixamorig[:_]?/g, '')
-        .replace(/j_bip_?/g, '')
-        .replace(/bip001[\s_-]?/g, '')
-        .replace(/^bone[\s_-]?/g, '')
-        .replace(/^def[\s_-]?/g, '')
-        .replace(/^valvebiped[\s_-]?/g, '');
-
-      const isLeftTag = (raw) => /(^|[\s._-])(l|left)([\s._-]|$)|_l$|^l_|bip001[\s_-]?l|j_bip_l/i.test(raw);
-      const isRightTag = (raw) => /(^|[\s._-])(r|right)([\s._-]|$)|_r$|^r_|bip001[\s_-]?r|j_bip_r/i.test(raw);
-
-      // Filter out blacklisted bones immediately
-      const validBones = bones.filter((b) => !BONE_BLACKLIST_RE.test(b.name || ''));
-
-      function findCenterJoint(patterns, minH, maxH, preferHighest = false) {
-        const cands = [];
-        for (const b of validBones) {
-          const raw = b.name || '';
-          if (isLeftTag(raw) || isRightTag(raw)) continue;
-          const n = cleanName(raw);
-          const pos = wp(b);
-          const h = pos.y / 1.75;
-          if (h < minH || h > maxH) continue;
-          // Center joints must stay near midline X (within 15cm of 0)
-          if (Math.abs(pos.x) > 0.15) continue;
-          for (let i = 0; i < patterns.length; i++) {
-            if (patterns[i].test(n)) {
-              cands.push({ pos, prio: i, y: pos.y });
-              break;
-            }
-          }
-        }
-        if (!cands.length) return null;
-        cands.sort((a, b) => a.prio - b.prio || (preferHighest ? b.y - a.y : a.y - b.y));
-        return cands[0].pos;
-      }
-
-      function findSidedPair(patterns, minH, maxH, minSepX) {
-        const lefts = [];
-        const rights = [];
-        for (const b of validBones) {
-          const raw = b.name || '';
-          const lFlag = isLeftTag(raw);
-          const rFlag = isRightTag(raw);
-          if (!lFlag && !rFlag) continue;
-          const n = cleanName(raw);
-          const pos = wp(b);
-          const h = pos.y / 1.75;
-          if (h < minH || h > maxH) continue;
-          for (let i = 0; i < patterns.length; i++) {
-            if (patterns[i].test(n)) {
-              const item = { pos, prio: i };
-              if (lFlag && !rFlag) lefts.push(item);
-              else if (rFlag && !lFlag) rights.push(item);
-              break;
-            }
-          }
-        }
-        lefts.sort((a, b) => a.prio - b.prio);
-        rights.sort((a, b) => a.prio - b.prio);
-        let L = lefts[0]?.pos || null;
-        let R = rights[0]?.pos || null;
-
-        if (L && R) {
-          // Ensure opposite X sides and minimum separation
-          if (Math.abs(L.x - R.x) < minSepX || (L.x * R.x > 0.002)) {
-            return { L: null, R: null };
-          }
-          // Enforce Anatomical Left = +X, Anatomical Right = -X when facing +Z
-          if (L.x < R.x) {
-            const tmp = L; L = R; R = tmp;
-          }
-        } else {
-          // Require valid pair for symmetric sanity validation
-          return { L: null, R: null };
-        }
-        return { L, R };
-      }
-
-      // Mandatory per-bone height sanity ranges (h = y / 1.75)
-      const head = findCenterJoint([/^head$/, /\bhead\b/, /c_head/, /head/], 0.83, 0.96, true);
-      const neck = findCenterJoint([/^neck$/, /^neck1$/, /c_neck/, /neck/], 0.77, 0.86, false);
-      const chest = findCenterJoint([/upper[\s_-]?chest/, /^chest$/, /spine2/, /spine_03/, /spine_02/, /spine1/], 0.62, 0.80, true);
-      const spine = findCenterJoint([/^spine$/, /spine_01/, /spine0/, /waist/], 0.54, 0.72, false);
-      const pelvis = findCenterJoint([/^pelvis$/, /^hips?$/, /c_hips/, /pelvis/, /hip/], 0.47, 0.62, false);
-
-      const upperArm = findSidedPair([/upper[\s_-]?arm/, /uparm/, /arm_upper/, /^l?r?arm$/, /shoulder/, /arm_01/], 0.73, 0.84, 0.14);
-      const forearm = findSidedPair([/fore[\s_-]?arm/, /lower[\s_-]?arm/, /elbow/, /arm_02/], 0.48, 0.84, 0.18);
-      const hand = findSidedPair([/^l?r?hand$/, /hand/, /wrist/], 0.35, 0.84, 0.22);
-
-      const thigh = findSidedPair([/thigh/, /upper[\s_-]?leg/, /upleg/, /femur/, /leg_01/], 0.44, 0.58, 0.06);
-      const calf = findSidedPair([/calf/, /lower[\s_-]?leg/, /shin/, /knee/, /leg_02/], 0.22, 0.36, 0.05);
-      const foot = findSidedPair([/^l?r?foot$/, /foot/, /ankle/], 0.03, 0.16, 0.04);
-
-      const joints = {
-        head, neck, chest, spine, pelvis,
-        upperArmL: upperArm.L, upperArmR: upperArm.R,
-        forearmL: forearm.L, forearmR: forearm.R,
-        handL: hand.L, handR: hand.R,
-        thighL: thigh.L, thighR: thigh.R,
-        calfL: calf.L, calfR: calf.R,
-        footL: foot.L, footR: foot.R,
-      };
-
-      // STRICT VERTICAL ORDERING GUARD: Head > Neck > UpperArm > Pelvis >= Thigh > Knee > Foot
-      const avgY = (a, b) => (a && b) ? (a.y + b.y) * 0.5 : null;
-
-      if (joints.head && joints.neck && joints.head.y <= joints.neck.y + 0.02) {
-        joints.head = null;
-      }
-      const yUpperArm = avgY(joints.upperArmL, joints.upperArmR);
-      if (joints.neck && yUpperArm !== null && yUpperArm >= joints.neck.y + 0.015) {
-        joints.upperArmL = null; joints.upperArmR = null;
-      }
-      const yThigh = avgY(joints.thighL, joints.thighR);
-      if (joints.pelvis && joints.neck && joints.pelvis.y >= joints.neck.y - 0.25) {
-        joints.pelvis = null;
-      }
-      if (joints.pelvis && yThigh !== null && yThigh > joints.pelvis.y + 0.04) {
-        joints.thighL = null; joints.thighR = null;
-      }
-      const yKnee = avgY(joints.calfL, joints.calfR);
-      const refHipY = yThigh ?? joints.pelvis?.y ?? 0.90;
-      if (yKnee !== null && yKnee >= refHipY - 0.18) {
-        joints.calfL = null; joints.calfR = null;
-      }
-      const yFoot = avgY(joints.footL, joints.footR);
-      if (yFoot !== null && yKnee !== null && yFoot >= yKnee - 0.14) {
-        joints.footL = null; joints.footR = null;
-      }
-
-      // Extrapolate hand tips & foot tips safely if limb chains exist
-      const extendTip = (pPrev, pEnd, len, fallbackDir) => {
-        if (!pEnd) return null;
-        const dir = pPrev ? pEnd.clone().sub(pPrev) : fallbackDir.clone();
-        if (dir.lengthSq() < 1e-6) dir.copy(fallbackDir);
-        return pEnd.clone().add(dir.normalize().multiplyScalar(len));
-      };
-      joints.handTipL = extendTip(joints.forearmL, joints.handL, 0.13, new THREE.Vector3(1, -0.5, 0));
-      joints.handTipR = extendTip(joints.forearmR, joints.handR, 0.13, new THREE.Vector3(-1, -0.5, 0));
-      joints.footTipL = extendTip(null, joints.footL, 0.14, new THREE.Vector3(0, -0.25, 1));
-      joints.footTipR = extendTip(null, joints.footR, 0.14, new THREE.Vector3(0, -0.25, 1));
-
-      // Count core validated joints
-      const coreKeys = [
-        'head', 'neck', 'chest', 'spine', 'pelvis',
-        'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'handL', 'handR',
-        'thighL', 'thighR', 'calfL', 'calfR', 'footL', 'footR'
-      ];
-      let count = 0;
-      coreKeys.forEach((k) => { if (joints[k]) count++; });
-
-      return { joints, count };
-    }
-
-    /**
-     * Step 3: Proportional Torso Plane Engine WITH HARD MATHEMATICAL INVARIANTS.
-     * Guarantees torsoSpan in [0.44, 0.64]m (25%–36% of 1.75m) so landmarks can NEVER drift onto face or knees!
-     */
-    function computeBaseAnchors() {
-      const preset = PROPORTION_PRESETS[state.presetKey] || PROPORTION_PRESETS.anime;
-      const j = state.joints;
-      const avgY = (a, b) => (a && b) ? (a.y + b.y) * 0.5 : null;
-
-      let yNeckBase = preset.yNeckBase;
-      let yPubis = preset.yPubis;
-      let yCrotch = preset.yCrotch;
-      let yKnee = preset.yKnee;
-      let yAnkle = preset.yAnkle;
-      let torsoHalfWidth = preset.torsoHalfWidth;
-      let zTorsoMid = state.zTorsoMid;
-
-      // Priority 1: Manual 2-Tap Calibration (if user explicitly set it)
-      if (state.hasManualCalib && state.manualNeckY !== null && state.manualPubisY !== null) {
-        yNeckBase = THREE.MathUtils.clamp(state.manualNeckY, 1.24, 1.56);
-        yPubis = THREE.MathUtils.clamp(state.manualPubisY, 0.72, yNeckBase - 0.36);
-        yCrotch = yPubis - 0.04;
-        state.calibBadgeText = 'Manual 2-Tap ✓';
-      } else {
-        // Priority 2: Validated Skeleton Joints (clamped to strict anatomical safety corridors!)
-        let usedSkelTorso = false;
-        if (j.neck) {
-          yNeckBase = THREE.MathUtils.clamp(j.neck.y, 1.37, 1.46);
-          usedSkelTorso = true;
-        }
-        const thighY = avgY(j.thighL, j.thighR);
-        if (thighY !== null) {
-          yCrotch = THREE.MathUtils.clamp(thighY - 0.035, 0.77, 0.91);
-          yPubis = THREE.MathUtils.clamp(thighY + 0.015, 0.82, 0.95);
-          usedSkelTorso = true;
-        } else if (j.pelvis) {
-          yPubis = THREE.MathUtils.clamp(j.pelvis.y - 0.04, 0.82, 0.95);
-          yCrotch = yPubis - 0.04;
-          usedSkelTorso = true;
-        }
-
-        const kneeY = avgY(j.calfL, j.calfR);
-        if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.385, 0.63);
-        const footY = avgY(j.footL, j.footR);
-        if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.06, 0.28);
-
-        if (j.upperArmL && j.upperArmR) {
-          torsoHalfWidth = THREE.MathUtils.clamp(Math.abs(j.upperArmL.x - j.upperArmR.x) * 0.5 * 0.72, 0.11, 0.16);
-        }
-        if (j.pelvis || j.spine) {
-          zTorsoMid = (j.pelvis || j.spine).z;
-        }
-
-        state.calibBadgeText = (state.validatedBoneCount >= 6 && usedSkelTorso)
-          ? `Skeleton Fit (${state.validatedBoneCount} ข้อต่อ)`
-          : preset.label;
-      }
-
-      // Also keep validated shoulder width & zTorsoMid even in manual 2-tap mode
-      if (state.hasManualCalib) {
-        if (j.upperArmL && j.upperArmR) {
-          torsoHalfWidth = THREE.MathUtils.clamp(Math.abs(j.upperArmL.x - j.upperArmR.x) * 0.5 * 0.72, 0.11, 0.16);
-        }
-        const kneeY = avgY(j.calfL, j.calfR);
-        if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.385, 0.63);
-        const footY = avgY(j.footL, j.footR);
-        if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.06, 0.28);
-      }
-
-      // HARD MATHEMATICAL INVARIANTS
-      const headY = j.head ? j.head.y : null;
-      const yChin = THREE.MathUtils.clamp(
-        headY ? (yNeckBase + headY) * 0.51 : yNeckBase + 0.08,
-        yNeckBase + 0.055,
-        1.56
-      );
-      const torsoSpan = THREE.MathUtils.clamp(yNeckBase - yPubis, 0.44, 0.64);
-      const finalPubis = yNeckBase - torsoSpan * 0.97;
-      const finalCrotch = Math.min(yCrotch, finalPubis - 0.032);
-
-      state.baseAnchors = {
-        yHeadTop: 1.75,
-        yChin,
-        yNeckBase,
-        yPubis: finalPubis,
-        yCrotch: finalCrotch,
-        yKnee,
-        yAnkle,
-        torsoSpan,
-        torsoHalfWidth,
-        zTorsoMid,
-      };
-
-      applyOffsetsAndRebuild();
-    }
-
-    /**
-     * Apply user fine-tune sliders (yOffset, torsoScale) and compute every clinical plane strictly from torsoSpan.
-     */
-    function applyOffsetsAndRebuild() {
-      if (!state.baseAnchors) return;
-      const b = state.baseAnchors;
-      const dy = state.yOffset;
-      const sc = state.torsoScale;
-
-      // Scale torso cleanly around its midpoint while keeping Hard Invariant bounds
-      const midTorso = (b.yNeckBase + b.yPubis) * 0.5;
-      const halfSpan = THREE.MathUtils.clamp((b.torsoSpan * sc) * 0.5, 0.20, 0.36);
-      const yNeckBase = midTorso + halfSpan + dy;
-      const torsoSpan = halfSpan * 2;
-
-      const planeY = (f) => yNeckBase - f * torsoSpan;
-      const yPubis = planeY(0.97);
-      const yCrotch = yPubis - 0.038;
-      const yChin = THREE.MathUtils.clamp(b.yChin + dy, yNeckBase + 0.055, 1.59);
-
-      state.anchors = {
-        yHeadTop: 1.75 + dy,
-        yChin,
-        yNeckBase,
-        yClavicle: planeY(0.04),
-        ySternalAngle: planeY(0.16),
-        yMidChest: planeY(0.31),
-        yXiphoid: planeY(0.41),
-        ySubcostal: planeY(0.60),
-        yUmbilicus: planeY(0.68),
-        yIntertubercular: planeY(0.77),
-        yPubis,
-        yCrotch,
-        yKnee: b.yKnee + dy,
-        yAnkle: b.yAnkle + dy,
-        torsoSpan,
-        torsoHalfWidth: b.torsoHalfWidth,
-        zTorsoMid: b.zTorsoMid,
-      };
-
-      document.getElementById('calib-status').textContent = state.calibBadgeText;
-      rebuildVisualGuides();
-      buildSurfaceLandmarks();
-    }
-
-    /**
-     * Draw 4 clean, slim, torso-fitted horizontal verification rings:
-     * NeckBase (cyan), Xiphoid (rose), Umbilicus (amber), Pubis (emerald).
-     */
-    function rebuildVisualGuides() {
-      while (guideGroup.children.length > 0) {
-        const ch = guideGroup.children[0];
-        ch.geometry?.dispose();
-        ch.material?.dispose();
-        guideGroup.remove(ch);
-      }
-      if (!activeModelGroup) return;
-
-      const a = state.anchors;
-      const rx = a.torsoHalfWidth * 1.12;
-      const rz = a.torsoHalfWidth * 0.72;
-      const rings = [
-        { y: a.yNeckBase, scale: 0.78, color: 0x38bdf8 },
-        { y: a.yXiphoid, scale: 1.00, color: 0xf43f5e },
-        { y: a.yUmbilicus, scale: 0.94, color: 0xf59e0b },
-        { y: a.yPubis, scale: 1.06, color: 0x34d399 },
-      ];
-
-      rings.forEach(({ y, scale, color }) => {
-        const pts = [];
-        const segs = 56;
-        for (let i = 0; i <= segs; i++) {
-          const th = (i / segs) * Math.PI * 2;
-          pts.push(new THREE.Vector3(Math.cos(th) * rx * scale, y, a.zTorsoMid + Math.sin(th) * rz * scale));
-        }
-        const geo = new THREE.BufferGeometry().setFromPoints(pts);
-        const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 }));
-        guideGroup.add(line);
-      });
-
-      guideGroup.visible = state.showGuides;
-    }
-
-    function showTempCalibRing(y) {
-      clearTempCalibRing();
-      const a = state.anchors;
-      const pts = [];
-      for (let i = 0; i <= 48; i++) {
-        const th = (i / 48) * Math.PI * 2;
-        pts.push(new THREE.Vector3(Math.cos(th) * 0.14, y, a.zTorsoMid + Math.sin(th) * 0.10));
-      }
-      tempCalibRing = new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(pts),
-        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.95 })
-      );
-      scene.add(tempCalibRing);
-    }
-
-    function clearTempCalibRing() {
-      if (tempCalibRing) {
-        scene.remove(tempCalibRing);
-        tempCalibRing.geometry?.dispose();
-        tempCalibRing.material?.dispose();
-        tempCalibRing = null;
-      }
-    }
-
-    // =========================================================================
-    // 5. 3D BONE-SEGMENT & PROPORTIONAL 55-ZONE SURFACE CLASSIFIER
-    // =========================================================================
-    function pointToSegment(P, A, B) {
-      const AB = B.clone().sub(A);
-      const lenSq = AB.lengthSq();
-      if (lenSq < 1e-8) return { dist: P.distanceTo(A), t: 0 };
-      const t = THREE.MathUtils.clamp(P.clone().sub(A).dot(AB) / lenSq, 0, 1);
-      const closest = A.clone().addScaledVector(AB, t);
-      return { dist: P.distanceTo(closest), t };
-    }
-
-    function classifyTappedPoint(worldPoint, worldNormal) {
-      const a = state.anchors;
-      const j = state.joints;
-      const x = worldPoint.x;
-      const y = worldPoint.y;
-      const z = worldPoint.z - a.zTorsoMid;
-      const absX = Math.abs(x);
-
-      // Robust Anterior / Lateral / Posterior classification
-      const isFront = Math.abs(worldNormal.z) > 0.22 ? worldNormal.z >= 0 : z >= -0.004;
-      const isLateral = Math.abs(worldNormal.x) > 0.64 && Math.abs(worldNormal.z) < 0.50;
-      const isAnatRight = x < 0; // Facing +Z => Anatomical Right = -X, Anatomical Left = +X
-      const sideSign = isAnatRight ? -1 : 1;
-      const sideLabel = absX < a.torsoHalfWidth * 0.28
-        ? 'แนวกึ่งกลาง'
-        : (isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย');
-      const orientText = isLateral ? 'ด้านข้าง' : (isFront ? 'ด้านหน้า' : 'ด้านหลัง');
-
-      // -----------------------------------------------------------------------
-      // A. HEAD & FACE (7 Zones — Strictly Above yChin)
-      // -----------------------------------------------------------------------
-      if (y >= a.yChin) {
-        const headSpan = Math.max(0.16, a.yHeadTop - a.yChin);
-        const hy = (y - a.yChin) / headSpan; // 0 = chin, 1 = top of head
-
-        if (hy >= 0.84) {
-          return { zone: 'cranium_vertex', orientText: 'ด้านบน', sideLabel };
-        }
-        if (!isFront && !isLateral) {
-          return { zone: 'cranium_occipital', orientText: 'ด้านหลัง', sideLabel };
-        }
-        if (isLateral && hy >= 0.34) {
-          return { zone: 'cranium_temporal', orientText: 'ด้านข้าง', sideLabel };
-        }
-        if (hy >= 0.63) {
-          return { zone: 'cranium_frontal', orientText: 'ด้านหน้า', sideLabel };
-        }
-        if (hy >= 0.43) {
-          return { zone: 'face_orbit', orientText: 'ด้านหน้า', sideLabel };
-        }
-        if (hy >= 0.22) {
-          return { zone: 'face_maxilla', orientText: isLateral ? 'ด้านข้าง' : 'ด้านหน้า', sideLabel };
-        }
-        return { zone: 'face_mandible', orientText: 'ด้านหน้า', sideLabel };
-      }
-
-      // -----------------------------------------------------------------------
-      // B. NECK (5 Zones — Between yNeckBase and yChin)
-      // -----------------------------------------------------------------------
-      if (y >= a.yNeckBase) {
-        if (absX > a.torsoHalfWidth * 0.96) {
-          return { zone: 'shoulder_deltoid', orientText, sideLabel: isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย' };
-        }
-        const neckFrac = (y - a.yNeckBase) / Math.max(0.03, a.yChin - a.yNeckBase);
-        if (!isFront) {
-          if (neckFrac > 0.66) {
-            return { zone: 'neck_suboccipital', orientText: 'ด้านหลัง', sideLabel };
-          }
-          return { zone: 'neck_posterior', orientText: 'ด้านหลัง', sideLabel };
-        }
-        if (neckFrac < 0.28 && absX >= 0.036) {
-          return { zone: 'neck_supraclavicular', orientText: 'ด้านหน้า', sideLabel };
-        }
-        if (absX >= 0.028 || isLateral) {
-          return { zone: 'neck_carotid', orientText: isLateral ? 'ด้านข้าง' : 'ด้านหน้า', sideLabel };
-        }
-        return { zone: 'neck_thyroid', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-      }
-
-      // -----------------------------------------------------------------------
-      // C. UPPER LIMB — 3D Bone-Segment Distance WITH Strict Torso Wall Guard
-      // -----------------------------------------------------------------------
-      // Spine segment for comparing distance to torso vs arm
-      const spineTop = new THREE.Vector3(0, a.yNeckBase, a.zTorsoMid);
-      const spineBot = new THREE.Vector3(0, a.yPubis, a.zTorsoMid);
-      const distToSpine = pointToSegment(worldPoint, spineTop, spineBot).dist;
-
-      if (absX > a.torsoHalfWidth * 1.04 && y > a.yKnee + 0.14) {
-        const armSide = isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย';
-
-        // Check validated arm bone segments if present
-        const armChains = [
-          { u: j.upperArmL, f: j.forearmL, h: j.handL, tip: j.handTipL },
-          { u: j.upperArmR, f: j.forearmR, h: j.handR, tip: j.handTipR },
-        ];
-        let bestArm = null;
-        for (const ch of armChains) {
-          if (!ch.u || !ch.f) continue;
-          const segs = [
-            { kind: 'upper', info: pointToSegment(worldPoint, ch.u, ch.f), maxR: 0.12 },
-            ch.h ? { kind: 'forearm', info: pointToSegment(worldPoint, ch.f, ch.h), maxR: 0.10 } : null,
-            (ch.h && ch.tip) ? { kind: 'hand', info: pointToSegment(worldPoint, ch.h, ch.tip), maxR: 0.095 } : null,
-          ].filter(Boolean);
-          for (const s of segs) {
-            if (s.info.dist < s.maxR && (!bestArm || s.info.dist < bestArm.info.dist)) {
-              bestArm = s;
-            }
-          }
-        }
-
-        if (bestArm && bestArm.info.dist < distToSpine) {
-          const t = bestArm.info.t;
-          if (bestArm.kind === 'upper') {
-            // Axilla sits under the shoulder crease close to torso wall
-            if (t < 0.28 && y < a.ySternalAngle - 0.01 && absX < a.torsoHalfWidth * 1.38) {
-              return { zone: 'axilla', orientText, sideLabel: armSide };
-            }
-            if (t < 0.28) return { zone: 'shoulder_deltoid', orientText, sideLabel: armSide };
-            if (t >= 0.84) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel: armSide };
-            return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel: armSide };
-          }
-          if (bestArm.kind === 'forearm') {
-            if (t < 0.16) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel: armSide };
-            if (t >= 0.80) return { zone: 'wrist_hand', orientText, sideLabel: armSide };
-            return { zone: 'forearm', orientText, sideLabel: armSide };
-          }
-          return { zone: 'wrist_hand', orientText, sideLabel: armSide };
-        }
-
-        // Geometric fallback for unrigged models (only when clearly outside torso lateral wall!)
-        if (!bestArm && absX > a.torsoHalfWidth * 1.24) {
-          if (y >= a.ySternalAngle && absX < a.torsoHalfWidth * 1.65) {
-            return { zone: 'shoulder_deltoid', orientText, sideLabel: armSide };
-          }
-          if (y >= a.yMidChest && absX < a.torsoHalfWidth * 1.48) {
-            return { zone: 'axilla', orientText, sideLabel: armSide };
-          }
-          if (y >= a.ySubcostal && absX < a.torsoHalfWidth * 2.35) {
-            return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel: armSide };
-          }
-          if (absX < a.torsoHalfWidth * 2.65 && y >= a.yUmbilicus - 0.04) {
-            return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel: armSide };
-          }
-          if (absX < a.torsoHalfWidth * 3.55) {
-            return { zone: 'forearm', orientText, sideLabel: armSide };
-          }
-          return { zone: 'wrist_hand', orientText, sideLabel: armSide };
-        }
-      }
-
-      // -----------------------------------------------------------------------
-      // D. LOWER LIMB (9 Zones — Below Crotch / Pelvis, Bone-Segment + Fallback)
-      // -----------------------------------------------------------------------
-      if (y < a.yCrotch) {
-        const legSide = isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย';
-
-        // Use validated leg bone segments when available
-        const legChains = [
-          { sign: 1, th: j.thighL, ca: j.calfL, fo: j.footL, tip: j.footTipL },
-          { sign: -1, th: j.thighR, ca: j.calfR, fo: j.footR, tip: j.footTipR },
-        ];
-        let bestLeg = null;
-        for (const ch of legChains) {
-          if (!ch.th || !ch.ca) continue;
-          const segs = [
-            { kind: 'thigh', info: pointToSegment(worldPoint, ch.th, ch.ca), maxR: 0.16, sign: ch.sign },
-            ch.fo ? { kind: 'calf', info: pointToSegment(worldPoint, ch.ca, ch.fo), maxR: 0.13, sign: ch.sign } : null,
-            (ch.fo && ch.tip) ? { kind: 'foot', info: pointToSegment(worldPoint, ch.fo, ch.tip), maxR: 0.12, sign: ch.sign } : null,
-          ].filter(Boolean);
-          for (const s of segs) {
-            if (s.info.dist < s.maxR && (!bestLeg || s.info.dist < bestLeg.info.dist)) {
-              bestLeg = s;
-            }
-          }
-        }
-
-        if (bestLeg) {
-          const t = bestLeg.info.t;
-          if (bestLeg.kind === 'thigh') {
-            if (isFront && t < 0.16 && worldNormal.x * bestLeg.sign < 0.45) {
-              return { zone: 'inguinal_femoral', orientText: 'ด้านหน้า', sideLabel: legSide };
-            }
-            if (t >= 0.86) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel: legSide };
-            if (worldNormal.x * bestLeg.sign > 0.56 && Math.abs(worldNormal.z) < 0.62) {
-              return { zone: 'thigh_lat', orientText: 'ด้านข้าง', sideLabel: legSide };
-            }
-            return { zone: isFront ? 'thigh_ant' : 'thigh_post', orientText, sideLabel: legSide };
-          }
-          if (bestLeg.kind === 'calf') {
-            if (t < 0.15) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel: legSide };
-            if (t >= 0.85) return { zone: 'ankle_foot', orientText, sideLabel: legSide };
-            return { zone: isFront ? 'shin_ant' : 'calf_post', orientText, sideLabel: legSide };
-          }
-          return { zone: 'ankle_foot', orientText, sideLabel: legSide };
-        }
-
-        // Geometric fallback for unrigged lower limbs
-        if (y <= a.yAnkle + 0.045) return { zone: 'ankle_foot', orientText, sideLabel: legSide };
-        if (y < a.yKnee - 0.055) return { zone: isFront ? 'shin_ant' : 'calf_post', orientText, sideLabel: legSide };
-        if (y <= a.yKnee + 0.06) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel: legSide };
-        if (isFront && y >= a.yCrotch - 0.065) return { zone: 'inguinal_femoral', orientText: 'ด้านหน้า', sideLabel: legSide };
-        if (worldNormal.x * sideSign > 0.56 && Math.abs(worldNormal.z) < 0.62) {
-          return { zone: 'thigh_lat', orientText: 'ด้านข้าง', sideLabel: legSide };
-        }
-        return { zone: isFront ? 'thigh_ant' : 'thigh_post', orientText, sideLabel: legSide };
-      }
-
-      // -----------------------------------------------------------------------
-      // E. TORSO — ANTERIOR & LATERAL (9 Thorax + 9 Abdomen = 18 Zones)
-      // -----------------------------------------------------------------------
-      if (isFront || isLateral) {
-        // Lateral Thoracic Wall (between Xiphoid and Clavicle)
-        if (isLateral && y >= a.yXiphoid - 0.01 && y < a.yClavicle) {
-          if (y >= a.yMidChest + 0.02) {
-            return { zone: 'axilla', orientText: 'ด้านข้าง', sideLabel };
-          }
-          return { zone: 'chest_lateral', orientText: 'ด้านข้าง', sideLabel };
-        }
-
-        // 1. Clavicular / Suprasternal Notch (y >= yClavicle - 0.012)
-        if (y >= a.yClavicle - 0.012) {
-          if (absX >= a.torsoHalfWidth * 0.56 && y >= a.yClavicle + 0.002) {
-            return { zone: 'neck_supraclavicular', orientText: 'ด้านหน้า', sideLabel };
-          }
-          return { zone: 'clavicular_suprasternal', orientText: 'ด้านหน้า', sideLabel };
-        }
-
-        // 2. Upper Thorax: Sternal Angle T4, Aortic (2nd R ICS), Pulmonic (2nd L ICS), Right/Left Upper Lungs
-        const yUpperChestSplit = (a.ySternalAngle + a.yMidChest) * 0.52;
-        if (y >= yUpperChestSplit) {
-          if (absX < a.torsoHalfWidth * 0.22) {
-            return { zone: 'sternal_angle', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-          }
-          if (absX < a.torsoHalfWidth * 0.54) {
-            return {
-              zone: isAnatRight ? 'heart_aortic' : 'heart_pulmonic',
-              orientText: 'ด้านหน้า',
-              sideLabel,
-            };
-          }
-          if (absX > a.torsoHalfWidth * 0.90) {
-            return { zone: 'chest_lateral', orientText: 'ด้านข้าง', sideLabel };
-          }
-          return {
-            zone: isAnatRight ? 'chest_right_lung' : 'chest_left_lung',
-            orientText: 'ด้านหน้า',
-            sideLabel,
-          };
-        }
-
-        // 3. Lower Thorax: Tricuspid/Erb's (midline-left), Mitral/PMI (5th L ICS MCL), Right Anterior Lung, Lateral Chest
-        if (y >= a.yXiphoid) {
-          if (absX > a.torsoHalfWidth * 0.90) {
-            return { zone: 'chest_lateral', orientText: 'ด้านข้าง', sideLabel };
-          }
-          if (isAnatRight) {
-            if (absX < a.torsoHalfWidth * 0.22) {
-              return { zone: 'heart_tricuspid', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-            }
-            return { zone: 'chest_right_lung', orientText: 'ด้านหน้า', sideLabel };
-          }
-          // Anatomical Left Lower Chest
-          if (absX < a.torsoHalfWidth * 0.34) {
-            return { zone: 'heart_tricuspid', orientText: 'ด้านหน้า', sideLabel: absX < a.torsoHalfWidth * 0.16 ? 'แนวกึ่งกลาง' : 'ซ้ายของร่างกาย' };
-          }
-          return { zone: 'heart_mitral', orientText: 'ด้านหน้า', sideLabel: 'ซ้ายของร่างกาย' };
-        }
-
-        // 4. Upper Abdomen (3 Zones): Epigastric / Right Hypochondriac / Left Hypochondriac
-        const abdMid = a.torsoHalfWidth * 0.34;
-        if (y >= a.ySubcostal) {
-          if (absX < abdMid) return { zone: 'epigastric', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-          return { zone: isAnatRight ? 'right_hypochondriac' : 'left_hypochondriac', orientText, sideLabel };
-        }
-
-        // 5. Middle Abdomen (3 Zones): Umbilical / Right Lumbar / Left Lumbar
-        if (y >= a.yIntertubercular) {
-          if (absX < abdMid) return { zone: 'umbilical', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-          return { zone: isAnatRight ? 'right_lumbar' : 'left_lumbar', orientText, sideLabel };
-        }
-
-        // 6. Lower Abdomen / Pelvis (3 Zones): Hypogastric / Right Iliac (RLQ) / Left Iliac (LLQ)
-        if (y >= a.yPubis - 0.015) {
-          if (absX < abdMid) return { zone: 'hypogastric', orientText: 'ด้านหน้า', sideLabel: 'แนวกึ่งกลาง' };
-          return { zone: isAnatRight ? 'right_iliac' : 'left_iliac', orientText, sideLabel };
-        }
-
-        // Very bottom groin fold -> Inguinal / Femoral Triangle
-        return { zone: 'inguinal_femoral', orientText: 'ด้านหน้า', sideLabel };
-      }
-
-      // -----------------------------------------------------------------------
-      // F. TORSO — POSTERIOR (8 Zones)
-      // -----------------------------------------------------------------------
-      if (y >= a.yXiphoid + 0.01) {
-        if (absX < a.torsoHalfWidth * 0.30) {
-          return { zone: 'back_interscapular', orientText: 'ด้านหลัง', sideLabel: 'แนวกึ่งกลาง' };
-        }
-        return { zone: 'back_scapular', orientText: 'ด้านหลัง', sideLabel };
-      }
-
-      if (y >= a.ySubcostal + 0.015) {
-        return { zone: 'back_lung_base', orientText: 'ด้านหลัง', sideLabel };
-      }
-
-      if (y >= a.yIntertubercular - 0.02) {
-        if (absX < a.torsoHalfWidth * 0.30) {
-          return { zone: 'back_lumbar', orientText: 'ด้านหลัง', sideLabel: 'แนวกึ่งกลาง' };
-        }
-        return { zone: isAnatRight ? 'cva_right' : 'cva_left', orientText: 'ด้านหลัง', sideLabel };
-      }
-
-      // Sacral midline vs Gluteal laterally
-      if (absX < a.torsoHalfWidth * 0.28) {
-        return { zone: 'back_sacral', orientText: 'ด้านหลัง', sideLabel: 'แนวกึ่งกลาง' };
-      }
-      return { zone: 'gluteal', orientText: 'ด้านหลัง', sideLabel };
-    }
-
-    // =========================================================================
-    // 6. TRUE SKINNED TRIANGLE NORMAL & ANTI-PIERCING SMART RAYCAST
-    // =========================================================================
-    function computeTrueSkinnedNormal(hit, cameraPos) {
-      const obj = hit.object;
-      const face = hit.face;
-      if (face && obj.geometry?.attributes?.position) {
-        const vA = new THREE.Vector3();
-        const vB = new THREE.Vector3();
-        const vC = new THREE.Vector3();
-        if (obj.isSkinnedMesh && typeof obj.getVertexPosition === 'function') {
-          obj.getVertexPosition(face.a, vA);
-          obj.getVertexPosition(face.b, vB);
-          obj.getVertexPosition(face.c, vC);
-        } else {
-          const pos = obj.geometry.attributes.position;
-          vA.fromBufferAttribute(pos, face.a);
-          vB.fromBufferAttribute(pos, face.b);
-          vC.fromBufferAttribute(pos, face.c);
-        }
-        vA.applyMatrix4(obj.matrixWorld);
-        vB.applyMatrix4(obj.matrixWorld);
-        vC.applyMatrix4(obj.matrixWorld);
-
-        const n = vB.sub(vA).cross(vC.sub(vA));
-        if (n.lengthSq() > 1e-12) {
-          n.normalize();
-          const toCam = cameraPos.clone().sub(hit.point).normalize();
-          if (n.dot(toCam) < 0) n.negate();
-          return n;
-        }
-      }
-      const fallback = face
-        ? face.normal.clone().transformDirection(obj.matrixWorld).normalize()
-        : cameraPos.clone().sub(hit.point).normalize();
-      const toCam = cameraPos.clone().sub(hit.point).normalize();
-      if (fallback.dot(toCam) < 0) fallback.negate();
-      return fallback;
-    }
-
-    /**
-     * Non-Piercing Smart Raycast:
-     * 1. Finds true frontmost hit across all visible meshes (`frontHit`, distance `dFront`).
-     * 2. Only prefers an `innerMesh` hit if it is within 4 cm behind `frontHit` (`<= 0.04m`)
-     *    AND its true normal faces the camera (`dot(normal, toCam) > 0.15`).
-     * Guarantees tapping a dressed chest NEVER shoots through empty space to hit the back!
-     */
-    function performSmartRaycast(ndc) {
-      raycaster.setFromCamera(ndc, camera);
-      const allHits = raycaster.intersectObjects(state.allMeshes, false).filter((h) => h.object.visible);
-      if (allHits.length === 0) return null;
-
-      const frontHit = allHits[0];
-      const dFront = frontHit.distance;
-      const frontIsInner = state.innerMeshes.includes(frontHit.object);
-
-      if (frontIsInner) {
-        return {
-          hit: frontHit,
-          normal: computeTrueSkinnedNormal(frontHit, camera.position),
-          depthBadge: 'ผิวหนังโดยตรง',
-        };
-      }
-
-      // Check for an inner body surface strictly within 4 cm behind the front clothing/hair layer
-      if (state.innerMeshes.length > 0) {
-        const innerHits = raycaster.intersectObjects(state.innerMeshes, false).filter((h) => h.object.visible);
-        for (const cand of innerHits) {
-          const delta = cand.distance - dFront;
-          if (delta < -0.001) continue;
-          if (delta > 0.04) break; // Strict 4 cm anti-piercing ceiling!
-
-          // Compute raw outward geometric normal BEFORE camera-flip to verify it truly faces camera
-          const obj = cand.object;
-          const face = cand.face;
-          const toCam = camera.position.clone().sub(cand.point).normalize();
-          let rawDot = 1;
-          if (face && obj.geometry?.attributes?.position) {
-            const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
-            if (obj.isSkinnedMesh && typeof obj.getVertexPosition === 'function') {
-              obj.getVertexPosition(face.a, vA);
-              obj.getVertexPosition(face.b, vB);
-              obj.getVertexPosition(face.c, vC);
-            } else {
-              const pos = obj.geometry.attributes.position;
-              vA.fromBufferAttribute(pos, face.a);
-              vB.fromBufferAttribute(pos, face.b);
-              vC.fromBufferAttribute(pos, face.c);
-            }
-            vA.applyMatrix4(obj.matrixWorld);
-            vB.applyMatrix4(obj.matrixWorld);
-            vC.applyMatrix4(obj.matrixWorld);
-            const rawN = vB.sub(vA).cross(vC.sub(vA));
-            if (rawN.lengthSq() > 1e-12) {
-              rawDot = rawN.normalize().dot(toCam);
-            }
-          }
-
-          if (rawDot > 0.15) {
-            return {
-              hit: cand,
-              normal: computeTrueSkinnedNormal(cand, camera.position),
-              depthBadge: 'ทะลุชุดลงผิวตัว',
-            };
-          }
-        }
-      }
-
-      // Stay safely on the front surface!
-      return {
-        hit: frontHit,
-        normal: computeTrueSkinnedNormal(frontHit, camera.position),
-        depthBadge: 'พื้นผิวตรงจุด',
-      };
-    }
-
-    // =========================================================================
-    // 7. MODEL LOADING & INSTANT DEMO MANNEQUIN
-    // =========================================================================
-    function clearActiveModel() {
-      cancelManualCalibration(false);
-      if (activeModelGroup) {
-        scene.remove(activeModelGroup);
-        activeModelGroup.traverse((c) => {
-          if (c.isMesh) {
-            c.geometry?.dispose();
-            const mats = Array.isArray(c.material) ? c.material : [c.material];
-            mats.forEach((m) => m?.dispose());
-          }
-        });
-        activeModelGroup = null;
-      }
-      state.innerMeshes = [];
-      state.outerMeshes = [];
-      state.allMeshes = [];
-      state.outerOrigState.clear();
-      state.joints = {};
-      state.hasSkeleton = false;
-      state.validatedBoneCount = 0;
-      state.hasManualCalib = false;
-      state.manualNeckY = null;
-      state.manualPubisY = null;
-      pinGroup.visible = false;
-    }
-
-    function registerMeshes(model) {
-      model.traverse((child) => {
-        if (!child.isMesh) return;
-        const origMats = Array.isArray(child.material) ? child.material : [child.material];
-        const cloned = origMats.map((m) => {
-          const c = m.clone();
-          c.side = THREE.DoubleSide;
-          return c;
-        });
-        child.material = cloned.length === 1 ? cloned[0] : cloned;
-
-        state.allMeshes.push(child);
-        if (isOuterClothesMesh(child)) {
-          state.outerMeshes.push(child);
-          cloned.forEach((m) => {
-            state.outerOrigState.set(m, {
-              transparent: m.transparent,
-              opacity: m.opacity,
-              depthWrite: m.depthWrite,
-            });
-          });
-        } else if (isInnerBodyMesh(child)) {
-          state.innerMeshes.push(child);
-        }
-      });
-    }
-
-    function finalizeLoadedModel(model, labelName) {
-      registerMeshes(model);
-      normalizeModelToStandardHeight(model);
-
-      const { joints, count } = extractValidatedSkeleton(model);
-      state.joints = joints;
-      state.validatedBoneCount = count;
-      state.hasSkeleton = count >= 6;
-
-      // Reset fine-tune sliders cleanly
-      state.yOffset = 0;
-      state.torsoScale = 1.0;
-      document.getElementById('offset-slider').value = 0;
-      document.getElementById('offset-val').textContent = '0.0 cm';
-      document.getElementById('scale-slider').value = 1;
-      document.getElementById('scale-val').textContent = '1.00×';
-
-      computeBaseAnchors();
-      applyClothesXray();
-
-      camera.position.set(0, 1.12, 2.38);
-      controls.target.set(0, 1.05, 0);
-      controls.update();
-
-      document.getElementById('welcome-overlay').classList.add('hidden');
-      showToast(`โหลด ${labelName} สำเร็จ (${state.calibBadgeText})`);
-    }
-
-    function loadCharacterGLB(file) {
-      const url = URL.createObjectURL(file);
-      showToast('กำลังโหลดและจัดแนวโมเดล...');
-
-      gltfLoader.load(
-        url,
-        (gltf) => {
-          URL.revokeObjectURL(url);
-          clearActiveModel();
-
-          const model = gltf.scene;
-          activeModelGroup = new THREE.Group();
-          activeModelGroup.add(model);
-          scene.add(activeModelGroup);
-
-          finalizeLoadedModel(model, file.name);
-        },
-        undefined,
-        (err) => {
-          URL.revokeObjectURL(url);
-          console.error(err);
-          showToast('ไม่สามารถเปิดไฟล์ .glb/.gltf นี้ได้');
-        }
-      );
-    }
-
-    /**
-     * Stylized Proportional Demo Mannequin with genuine Humanoid Bone Hierarchy
-     * + translucent outer dress shell so users can immediately test all features.
-     */
-    function loadDemoMannequin() {
-      clearActiveModel();
-
-      const model = new THREE.Group();
-      const skinMat = new THREE.MeshStandardMaterial({ color: 0xe6d6d2, roughness: 0.48, metalness: 0.05 });
-      const dressMat = new THREE.MeshStandardMaterial({ color: 0x451829, roughness: 0.62, metalness: 0.08, side: THREE.DoubleSide });
-
-      const addMesh = (geo, mat, name, pos, scale = [1, 1, 1], rot = [0, 0, 0]) => {
-        const m = new THREE.Mesh(geo, mat);
-        m.name = name;
-        m.position.set(...pos);
-        m.scale.set(...scale);
-        m.rotation.set(...rot);
-        model.add(m);
-        return m;
-      };
-
-      // Body (Height 1.75m, matching Anime/Game proportion)
-      addMesh(new THREE.SphereGeometry(0.098, 28, 22), skinMat, 'body_head', [0, 1.635, 0], [0.86, 1.14, 0.96]);
-      addMesh(new THREE.CylinderGeometry(0.040, 0.046, 0.105, 20), skinMat, 'body_neck', [0, 1.47, 0]);
-      addMesh(new THREE.CapsuleGeometry(0.114, 0.21, 14, 24), skinMat, 'body_chest', [0, 1.26, 0], [1.06, 1.0, 0.68]);
-      addMesh(new THREE.CylinderGeometry(0.090, 0.102, 0.14, 22), skinMat, 'body_waist', [0, 1.10, 0], [1.02, 1.0, 0.66]);
-      addMesh(new THREE.CapsuleGeometry(0.112, 0.08, 12, 24), skinMat, 'body_pelvis', [0, 0.95, 0], [1.14, 0.94, 0.72]);
-
-      // Arms (A-Pose)
-      [-1, 1].forEach((s) => {
-        addMesh(new THREE.SphereGeometry(0.045, 16, 14), skinMat, `body_shoulder_${s}`, [s * 0.168, 1.38, 0]);
-        addMesh(new THREE.CapsuleGeometry(0.034, 0.23, 10, 16), skinMat, `body_uarm_${s}`, [s * 0.245, 1.255, 0], [1, 1, 1], [0, 0, s * 0.52]);
-        addMesh(new THREE.CapsuleGeometry(0.027, 0.24, 10, 16), skinMat, `body_farm_${s}`, [s * 0.375, 1.055, 0.015], [1, 1, 1], [0, 0, s * 0.54]);
-        addMesh(new THREE.SphereGeometry(0.031, 14, 12), skinMat, `body_hand_${s}`, [s * 0.46, 0.915, 0.02], [0.85, 1.45, 0.55], [0, 0, s * 0.52]);
-      });
-
-      // Legs
-      [-1, 1].forEach((s) => {
-        addMesh(new THREE.CapsuleGeometry(0.060, 0.36, 12, 18), skinMat, `body_thigh_${s}`, [s * 0.082, 0.70, 0]);
-        addMesh(new THREE.SphereGeometry(0.045, 16, 14), skinMat, `body_knee_${s}`, [s * 0.082, 0.495, 0.006]);
-        addMesh(new THREE.CapsuleGeometry(0.042, 0.34, 12, 18), skinMat, `body_calf_${s}`, [s * 0.082, 0.27, -0.004]);
-        addMesh(new THREE.BoxGeometry(0.066, 0.055, 0.17), skinMat, `body_foot_${s}`, [s * 0.082, 0.028, 0.04]);
-      });
-
-      // Outer Dress Shell (for testing "โปร่งชุด")
-      addMesh(new THREE.CylinderGeometry(0.130, 0.235, 0.42, 28, 1, true), dressMat, 'clothes_skirt', [0, 0.92, 0], [1.0, 1.0, 0.78]);
-      addMesh(new THREE.CylinderGeometry(0.126, 0.112, 0.25, 28, 1, true), dressMat, 'clothes_bodice', [0, 1.26, 0], [1.08, 1.0, 0.74]);
-
-      // Attach Standard Humanoid Bones
-      const makeBone = (name, pos, parent) => {
-        const b = new THREE.Bone();
-        b.name = name;
-        b.position.set(...pos);
-        (parent || model).add(b);
-        return b;
-      };
-      const pelvis = makeBone('Pelvis', [0, 0.95, 0]);
-      const spine = makeBone('Spine', [0, 0.12, 0], pelvis);
-      const chest = makeBone('Spine2', [0, 0.20, 0], spine);
-      const neck = makeBone('Neck', [0, 0.155, 0], chest);
-      makeBone('Head', [0, 0.125, 0], neck);
-
-      [{ tag: 'L', s: 1 }, { tag: 'R', s: -1 }].forEach(({ tag, s }) => {
-        const uArm = makeBone(`UpperArm_${tag}`, [s * 0.17, 0.11, 0], chest);
-        const fArm = makeBone(`Forearm_${tag}`, [s * 0.145, -0.22, 0.01], uArm);
-        makeBone(`Hand_${tag}`, [s * 0.13, -0.21, 0.01], fArm);
-
-        const thigh = makeBone(`Thigh_${tag}`, [s * 0.082, -0.045, 0], pelvis);
-        const calf = makeBone(`Calf_${tag}`, [0, -0.41, 0], thigh);
-        makeBone(`Foot_${tag}`, [0, -0.37, 0], calf);
-      });
-
-      activeModelGroup = new THREE.Group();
-      activeModelGroup.add(model);
-      scene.add(activeModelGroup);
-
-      finalizeLoadedModel(model, 'หุ่นตัวอย่าง (Demo)');
-    }
-
-    // =========================================================================
-    // 8. CLOTHES X-RAY & NON-OVERLAPPING FLOATING LANDMARKS
-    // =========================================================================
-    function applyClothesXray() {
-      const btn = document.getElementById('btn-xray-clothes');
-      btn.classList.toggle('bg-rose-500/20', state.xrayClothes);
-      btn.classList.toggle('text-rose-300', state.xrayClothes);
-      btn.classList.toggle('border-rose-500/50', state.xrayClothes);
-
-      state.outerMeshes.forEach((mesh) => {
-        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-        mats.forEach((m) => {
-          const orig = state.outerOrigState.get(m);
-          if (!orig) return;
-          if (state.xrayClothes) {
-            m.transparent = true;
-            m.opacity = 0.22;
-            m.depthWrite = false;
-          } else {
-            m.transparent = orig.transparent;
-            m.opacity = orig.opacity;
-            m.depthWrite = orig.depthWrite;
-          }
-          m.needsUpdate = true;
-        });
-      });
-    }
-
-    function buildSurfaceLandmarks() {
-      const layer = document.getElementById('landmarks-layer');
-      layer.innerHTML = '';
-      state.landmarkMarkers = [];
-      if (!activeModelGroup) return;
-
-      const a = state.anchors;
-      const yMap = {
-        thyroid: (a.yNeckBase + a.yChin) * 0.50,
-        sternalAngle: a.ySternalAngle,
-        midChest: a.yMidChest,
-        upperAbd: (a.yXiphoid + a.ySubcostal) * 0.50,
-        umbilicus: a.yUmbilicus,
-        lowerAbd: (a.yIntertubercular + a.yPubis) * 0.52,
-        pubis: a.yPubis + 0.015,
-        upperBack: (a.ySternalAngle + a.yMidChest) * 0.50,
-        cva: (a.ySubcostal + a.yIntertubercular) * 0.50,
-        lumbar: a.yIntertubercular,
-        gluteal: a.yPubis - 0.015,
-      };
-
-      const targetMeshes = state.innerMeshes.length > 0 ? state.innerMeshes : state.allMeshes;
-      const probeRay = new THREE.Raycaster();
-
-      LANDMARK_PRESETS.forEach((lm) => {
-        const y = yMap[lm.kind] ?? a.yUmbilicus;
-        const x = lm.rx * a.torsoHalfWidth;
-        const isFront = lm.side === 'front';
-
-        const origin = new THREE.Vector3(x, y, a.zTorsoMid + (isFront ? 1.5 : -1.5));
-        const dir = new THREE.Vector3(0, 0, isFront ? -1 : 1);
-        probeRay.set(origin, dir);
-
-        let hits = probeRay.intersectObjects(targetMeshes, false);
-        if (hits.length === 0) hits = probeRay.intersectObjects(state.allMeshes, false);
-
-        const pos3D = hits.length > 0
-          ? hits[0].point.clone()
-          : new THREE.Vector3(x, y, a.zTorsoMid + (isFront ? 0.085 : -0.085));
-        const normal3D = hits.length > 0
-          ? computeTrueSkinnedNormal(hits[0], origin)
-          : new THREE.Vector3(0, 0, isFront ? 1 : -1);
-
-        const el = document.createElement('button');
-        el.className = 'landmark-dot flex items-center gap-1 px-1.5 py-[2px] rounded-full bg-black/80 border border-rose-400/70 text-[9.5px] font-medium text-white shadow-md backdrop-blur-sm';
-        el.innerHTML = `
-          <span class="relative flex h-1.5 w-1.5 shrink-0">
-            <span class="dot-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-80"></span>
-            <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-rose-500"></span>
-          </span>
-          <span>${lm.label}</span>
-        `;
-
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (state.manualCalibStep > 0) return;
-          placeSurfaceMarker(pos3D, normal3D);
-          const sideLabel = Math.abs(pos3D.x) < a.torsoHalfWidth * 0.28
-            ? 'แนวกึ่งกลาง'
-            : (pos3D.x < 0 ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย');
-          handleInspectionResult({
-            zone: lm.zone,
-            orientText: isFront ? 'ด้านหน้า' : 'ด้านหลัง',
-            sideLabel,
-          }, 'จุดอ้างอิง');
-        });
-
-        layer.appendChild(el);
-        state.landmarkMarkers.push({ el, pos3D, isFront });
-      });
-    }
-
-    /**
-     * 2D Projection + Lightweight Screen-Space De-Overlap Nudging Pass:
-     * Ensures compact pills NEVER stack on top of each other on mobile screens!
-     */
-    function updateLandmarks2D() {
-      if (!state.showLandmarks || state.landmarkMarkers.length === 0) return;
-
-      const w = window.innerWidth;
-      const h = window.innerHeight;
-      const v = new THREE.Vector3();
-      const camSideFront = camera.position.z >= state.anchors.zTorsoMid;
-
-      const visibleItems = [];
-      state.landmarkMarkers.forEach((m) => {
-        if (m.isFront !== camSideFront) {
-          m.el.style.opacity = '0';
-          m.el.style.pointerEvents = 'none';
-          return;
-        }
-        v.copy(m.pos3D).project(camera);
-        if (v.z > 1) {
-          m.el.style.opacity = '0';
-          m.el.style.pointerEvents = 'none';
-          return;
-        }
-        const sx = (v.x * 0.5 + 0.5) * w;
-        const sy = (-v.y * 0.5 + 0.5) * h;
-        const bw = m.el.offsetWidth || 64;
-        const bh = m.el.offsetHeight || 20;
-        visibleItems.push({ m, x: sx, y: sy, w: bw, h: bh });
-      });
-
-      // 4 iterations of fast AABB separation nudging
-      const padX = 4;
-      const padY = 4;
-      for (let iter = 0; iter < 4; iter++) {
-        for (let i = 0; i < visibleItems.length; i++) {
-          for (let k = i + 1; k < visibleItems.length; k++) {
-            const a = visibleItems[i];
-            const b = visibleItems[k];
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const minX = (a.w + b.w) * 0.5 + padX;
-            const minY = (a.h + b.h) * 0.5 + padY;
-            const ox = minX - Math.abs(dx);
-            const oy = minY - Math.abs(dy);
-            if (ox > 0 && oy > 0) {
-              if (oy <= ox * 1.15) {
-                const dir = dy >= 0 ? 1 : -1;
-                a.y -= dir * oy * 0.52;
-                b.y += dir * oy * 0.52;
-              } else {
-                const dir = dx >= 0 ? 1 : -1;
-                a.x -= dir * ox * 0.52;
-                b.x += dir * ox * 0.52;
-              }
-            }
-          }
-        }
-      }
-
-      // Apply clamped coordinates
-      for (const item of visibleItems) {
-        const cx = THREE.MathUtils.clamp(item.x, item.w * 0.5 + 6, w - item.w * 0.5 - 6);
-        const cy = THREE.MathUtils.clamp(item.y, 62, h - 24);
-        item.m.el.style.left = `${cx}px`;
-        item.m.el.style.top = `${cy}px`;
-        item.m.el.style.opacity = '0.95';
-        item.m.el.style.pointerEvents = 'auto';
-      }
-    }
-
-    // =========================================================================
-    // 9. 2-TAP MANUAL CALIBRATION WORKFLOW
-    // =========================================================================
-    function startManualCalibration() {
-      if (!activeModelGroup) {
-        showToast('กรุณาโหลดโมเดลก่อนตั้งจุด');
-        return;
-      }
-      // Close drawers/cards cleanly
-      document.getElementById('offset-panel').classList.add('hidden');
-      hideInfoCard();
-      if (state.quizMode) {
-        state.quizMode = false;
-        document.getElementById('btn-quiz').classList.remove('bg-rose-500/20', 'text-rose-300', 'border-rose-500/50');
-        document.getElementById('quiz-banner').classList.add('hidden');
-      }
-
-      state.manualCalibStep = 1;
-      state.manualNeckY = null;
-      state.manualPubisY = null;
-      clearTempCalibRing();
-
-      document.getElementById('calib-step-badge').textContent = 'ตั้งจุด 2 คลิก • ขั้นตอน 1/2';
-      document.getElementById('calib-step-text').textContent = 'แตะที่ "ฐานคอ (แอ่งไหปลาร้า)" บนตัวโมเดล';
-      document.getElementById('calib-banner').classList.remove('hidden');
-    }
-
-    function cancelManualCalibration(notify = true) {
-      state.manualCalibStep = 0;
-      clearTempCalibRing();
-      document.getElementById('calib-banner').classList.add('hidden');
-      if (notify) showToast('ยกเลิกการตั้งจุด 2 คลิกแล้ว');
-    }
-
-    function handleManualCalibrationTap(hitPoint) {
-      if (state.manualCalibStep === 1) {
-        state.manualNeckY = THREE.MathUtils.clamp(hitPoint.y, 1.24, 1.56);
-        showTempCalibRing(state.manualNeckY);
-        state.manualCalibStep = 2;
-        document.getElementById('calib-step-badge').textContent = 'ตั้งจุด 2 คลิก • ขั้นตอน 2/2';
-        document.getElementById('calib-step-text').textContent = 'แตะที่ "หัวหน่าว / เหนือเป้ากางเกง" บนตัวโมเดล';
-        showToast('ล็อกฐานคอแล้ว — แตะจุดที่ 2 ที่หัวหน่าว');
-      } else if (state.manualCalibStep === 2) {
-        const pubisCandidate = hitPoint.y;
-        if (state.manualNeckY - pubisCandidate < 0.24) {
-          showToast('จุดหัวหน่าวต้องอยู่ต่ำกว่าฐานคอ ลองแตะใหม่อีกครั้ง');
-          return;
-        }
-        state.manualPubisY = THREE.MathUtils.clamp(pubisCandidate, 0.72, state.manualNeckY - 0.36);
-        state.hasManualCalib = true;
-        state.manualCalibStep = 0;
-        clearTempCalibRing();
-        document.getElementById('calib-banner').classList.add('hidden');
-
-        // Reset extra sliders so 2-tap values apply directly
-        state.yOffset = 0;
-        state.torsoScale = 1.0;
-        document.getElementById('offset-slider').value = 0;
-        document.getElementById('offset-val').textContent = '0.0 cm';
-        document.getElementById('scale-slider').value = 1;
-        document.getElementById('scale-val').textContent = '1.00×';
-
-        computeBaseAnchors();
-        // Briefly turn on guide rings so user immediately sees the locked alignment!
-        if (!state.showGuides) {
-          setGuidesVisible(true);
-        }
-        showToast('ปรับเทียบ 2 จุดสำเร็จ! ทุกโซนตรงแนวแล้ว');
-      }
-    }
-
-    // =========================================================================
-    // 10. TAP VS DRAG GUARD & INTERACTION HANDLER
-    // =========================================================================
-    function onPointerDown(e) {
-      pointerDownPos.set(e.clientX, e.clientY);
-      pointerDownTime = performance.now();
-    }
-
-    function onPointerUp(e) {
-      if (!activeModelGroup) return;
-
-      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-      const elapsed = performance.now() - pointerDownTime;
-      // Strict tap-vs-drag guard so orbiting/pinching on touchscreens never misfires
-      if (dist >= 8 || elapsed >= 380) return;
-
-      const rect = renderer.domElement.getBoundingClientRect();
-      const ndc = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1
-      );
-
-      const pick = performSmartRaycast(ndc);
-      if (!pick) {
-        if (!state.quizMode && state.manualCalibStep === 0) hideInfoCard();
-        return;
-      }
-
-      // Intercept tap if 2-Tap Manual Calibration is active
-      if (state.manualCalibStep > 0) {
-        placeSurfaceMarker(pick.hit.point, pick.normal);
-        handleManualCalibrationTap(pick.hit.point);
-        return;
-      }
-
-      placeSurfaceMarker(pick.hit.point, pick.normal);
-      const result = classifyTappedPoint(pick.hit.point, pick.normal);
-      handleInspectionResult(result, pick.depthBadge);
-    }
-
-    // =========================================================================
-    // 11. INFO CARD & QUIZ MODE LOGIC
-    // =========================================================================
-    function handleInspectionResult(result, depthBadge) {
-      const data = ANATOMY_ZONES[result.zone];
-      if (!data) return;
-
-      if (state.quizMode && state.quizTarget) {
-        checkQuizAnswer(result.zone, data);
-      }
-      showInfoCard(data, result, depthBadge);
-    }
-
-    function showInfoCard(data, result, depthBadge) {
-      document.getElementById('card-orientation-badge').textContent = `${result.orientText} • ${result.sideLabel}`;
-      const levelEl = document.getElementById('card-level-badge');
-      if (data.level) {
-        levelEl.textContent = data.level;
-        levelEl.classList.remove('hidden');
-      } else {
-        levelEl.classList.add('hidden');
-      }
-      document.getElementById('card-depth-badge').textContent = depthBadge || 'พื้นผิวตรงจุด';
-
-      document.getElementById('card-title-th').textContent = data.th;
-      document.getElementById('card-title-en').textContent = data.en;
-      document.getElementById('card-bones').textContent = data.bones;
-      document.getElementById('card-muscles').textContent = data.muscles;
-      document.getElementById('card-organs').textContent = data.organs;
-      document.getElementById('card-pearl').textContent = data.pearl;
-
-      const card = document.getElementById('info-card');
-      card.classList.remove('card-hidden');
-      card.classList.add('card-visible');
-    }
-
-    function hideInfoCard() {
-      const card = document.getElementById('info-card');
-      card.classList.remove('card-visible');
-      card.classList.add('card-hidden');
-    }
-
-    function pickNextQuizQuestion() {
-      let next;
-      do {
-        next = QUIZ_POOL[Math.floor(Math.random() * QUIZ_POOL.length)];
-      } while (state.quizTarget && next.zone === state.quizTarget.zone && QUIZ_POOL.length > 1);
-
-      state.quizTarget = next;
-      document.getElementById('quiz-prompt').textContent = `ลองจิ้ม: ${next.ask}`;
-      const fb = document.getElementById('quiz-feedback');
-      fb.textContent = 'แตะบนตัวโมเดลเพื่อตอบ (หมุนดูหน้า-หลังได้)';
-      fb.className = 'text-[11px] text-zinc-400';
-    }
-
-    function checkQuizAnswer(tappedZone, tappedData) {
-      const fb = document.getElementById('quiz-feedback');
-      if (tappedZone === state.quizTarget.zone) {
-        state.quizScore += 1;
-        state.quizStreak += 1;
-        document.getElementById('quiz-score').textContent = state.quizScore;
-        document.getElementById('quiz-streak').textContent = state.quizStreak;
-        fb.textContent = `ถูกต้อง! ตรงจุด "${tappedData.th}" เป๊ะเลย`;
-        fb.className = 'text-[11px] font-semibold text-emerald-400';
-        showToast('ถูกต้อง! +1 คะแนน');
-        setTimeout(() => {
-          if (state.quizMode) pickNextQuizQuestion();
-        }, 1200);
-      } else {
-        state.quizStreak = 0;
-        document.getElementById('quiz-streak').textContent = 0;
-        fb.textContent = `ยังไม่ใช่ — จุดที่จิ้มคือ "${tappedData.th}" ลองใหม่อีกที!`;
-        fb.className = 'text-[11px] font-medium text-rose-300';
-      }
-    }
-
-    // =========================================================================
-    // 12. UI EVENT BINDINGS
-    // =========================================================================
-    let toastTimer = null;
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.style.opacity = '1';
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
-    }
-
-    function setGuidesVisible(visible) {
-      state.showGuides = visible;
-      guideGroup.visible = visible;
-      const pill = document.getElementById('guide-pill-indicator');
-      const legend = document.getElementById('guide-legend');
-      pill.textContent = visible ? 'เปิด' : 'ปิด';
-      pill.className = visible
-        ? 'px-1.5 py-0.5 rounded-md bg-rose-500/25 text-rose-300 text-[10px] font-semibold'
-        : 'px-1.5 py-0.5 rounded-md bg-zinc-800 text-zinc-400 text-[10px] font-semibold';
-      legend.classList.toggle('hidden', !visible);
-    }
-
-    function updatePresetButtons() {
-      const bAnime = document.getElementById('btn-preset-anime');
-      const bReal = document.getElementById('btn-preset-real');
-      const activeCls = 'py-1.5 px-1.5 rounded-lg text-[10.5px] font-semibold bg-rose-500/25 text-rose-200 border border-rose-500/40 transition';
-      const idleCls = 'py-1.5 px-1.5 rounded-lg text-[10.5px] font-medium text-zinc-400 hover:text-zinc-200 border border-transparent transition';
-      bAnime.className = state.presetKey === 'anime' ? activeCls : idleCls;
-      bReal.className = state.presetKey === 'realistic' ? activeCls : idleCls;
-    }
-
-    function bindUI() {
-      const fileInput = document.getElementById('glb-input');
-      const openPicker = () => fileInput.click();
-
-      document.getElementById('btn-upload').addEventListener('click', openPicker);
-      document.getElementById('btn-welcome-upload').addEventListener('click', openPicker);
-      document.getElementById('btn-welcome-demo').addEventListener('click', loadDemoMannequin);
-
-      fileInput.addEventListener('change', (e) => {
-        if (e.target.files && e.target.files[0]) {
-          loadCharacterGLB(e.target.files[0]);
-        }
-        e.target.value = '';
-      });
-
-      // Toggle X-Ray Clothes
-      document.getElementById('btn-xray-clothes').addEventListener('click', () => {
-        if (state.outerMeshes.length === 0) {
-          showToast('โมเดลนี้ไม่ได้แยกเลเยอร์ชุดออกต่างหาก');
-          return;
-        }
-        state.xrayClothes = !state.xrayClothes;
-        applyClothesXray();
-        showToast(state.xrayClothes ? 'เปิดโหมดโปร่งชุดแล้ว' : 'ปิดโหมดโปร่งชุดแล้ว');
-      });
-
-      // Toggle Reference Landmarks
-      document.getElementById('btn-landmarks').addEventListener('click', () => {
-        state.showLandmarks = !state.showLandmarks;
-        const btn = document.getElementById('btn-landmarks');
-        btn.classList.toggle('bg-rose-500/20', state.showLandmarks);
-        btn.classList.toggle('text-rose-300', state.showLandmarks);
-        btn.classList.toggle('border-rose-500/50', state.showLandmarks);
-        document.getElementById('landmarks-layer').classList.toggle('hidden', !state.showLandmarks);
-        if (state.showLandmarks) showToast('แสดงจุดอ้างอิง (หมุนดูหน้า-หลังได้)');
-      });
-
-      // Toggle Quiz Mode
-      document.getElementById('btn-quiz').addEventListener('click', () => {
-        if (state.manualCalibStep > 0) cancelManualCalibration(false);
-        state.quizMode = !state.quizMode;
-        const btn = document.getElementById('btn-quiz');
-        btn.classList.toggle('bg-rose-500/20', state.quizMode);
-        btn.classList.toggle('text-rose-300', state.quizMode);
-        btn.classList.toggle('border-rose-500/50', state.quizMode);
-        document.getElementById('quiz-banner').classList.toggle('hidden', !state.quizMode);
-
-        if (state.quizMode) {
-          if (state.showLandmarks) {
-            state.showLandmarks = false;
-            document.getElementById('btn-landmarks').classList.remove('bg-rose-500/20', 'text-rose-300', 'border-rose-500/50');
-            document.getElementById('landmarks-layer').classList.add('hidden');
-          }
-          pickNextQuizQuestion();
-        }
-      });
-
-      document.getElementById('btn-quiz-skip').addEventListener('click', pickNextQuizQuestion);
-      document.getElementById('btn-close-card').addEventListener('click', hideInfoCard);
-
-      // Calibration Drawer
-      document.getElementById('btn-offset-toggle').addEventListener('click', () => {
-        document.getElementById('offset-panel').classList.toggle('hidden');
-      });
-
-      document.getElementById('btn-two-tap').addEventListener('click', startManualCalibration);
-      document.getElementById('btn-calib-cancel').addEventListener('click', () => cancelManualCalibration(true));
-
-      document.getElementById('btn-preset-anime').addEventListener('click', () => {
-        state.presetKey = 'anime';
-        state.hasManualCalib = false;
-        updatePresetButtons();
-        computeBaseAnchors();
-        showToast('สลับเป็นสัดส่วน Anime / เกม');
-      });
-
-      document.getElementById('btn-preset-real').addEventListener('click', () => {
-        state.presetKey = 'realistic';
-        state.hasManualCalib = false;
-        updatePresetButtons();
-        computeBaseAnchors();
-        showToast('สลับเป็นสัดส่วนมนุษย์จริง');
-      });
-
-      document.getElementById('btn-toggle-guides').addEventListener('click', () => {
-        setGuidesVisible(!state.showGuides);
-      });
-
-      document.getElementById('offset-slider').addEventListener('input', (e) => {
-        state.yOffset = parseFloat(e.target.value);
-        document.getElementById('offset-val').textContent = `${(state.yOffset * 100).toFixed(1)} cm`;
-        applyOffsetsAndRebuild();
-      });
-
-      document.getElementById('scale-slider').addEventListener('input', (e) => {
-        state.torsoScale = parseFloat(e.target.value);
-        document.getElementById('scale-val').textContent = `${state.torsoScale.toFixed(2)}×`;
-        applyOffsetsAndRebuild();
-      });
-
-      document.getElementById('btn-offset-reset').addEventListener('click', () => {
-        state.hasManualCalib = false;
-        state.manualNeckY = null;
-        state.manualPubisY = null;
-        state.yOffset = 0;
-        state.torsoScale = 1.0;
-        document.getElementById('offset-slider').value = 0;
-        document.getElementById('offset-val').textContent = '0.0 cm';
-        document.getElementById('scale-slider').value = 1;
-        document.getElementById('scale-val').textContent = '1.00×';
-        computeBaseAnchors();
-        showToast('รีเซ็ตเป็นค่าอัตโนมัติแล้ว');
-      });
-    }
-
-    // =========================================================================
-    // 13. RENDER & ANIMATION LOOP
-    // =========================================================================
-    function onResize() {
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(window.innerWidth, window.innerHeight);
-    }
-
-    function animate() {
-      requestAnimationFrame(animate);
-
-      if (pinGroup.visible && rippleRingMesh) {
-        const dt = (clock.getElapsedTime() - pulseStartTime) % 1.45;
-        const p = dt / 1.45;
-        rippleRingMesh.scale.setScalar(1.0 + p * 2.1);
-        rippleRingMesh.material.opacity = (1.0 - p) * 0.85;
-      }
-
-      controls.update();
-      updateLandmarks2D();
-      renderer.render(scene, camera);
-    }
-
-    window.addEventListener('load', () => {
-      initScene();
-      bindUI();
-      animate();
-    });
-  </script>
+  <!-- Modular ES App Entry -->
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>

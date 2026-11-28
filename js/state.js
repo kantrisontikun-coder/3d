@@ -1,0 +1,88 @@
+export const state = {
+  // Display & mode flags
+  xrayClothes: false,
+  clothesOpacity: 0.22,
+  showLandmarks: false,
+  showGuides: false,
+  quizMode: false,
+
+  // Quiz state
+  quizCategory: 'all',
+  quizScore: 0,
+  quizStreak: 0,
+  quizBestStreak: 0,
+  quizAttempts: 0,
+  quizHits: 0,
+  quizTarget: null,
+
+  // Calibration & proportion state
+  presetKey: 'anime',
+  yOffset: 0,
+  torsoScale: 1.0,
+  manualCalibMode: 'none', // 'none' | '2tap' | '4tap'
+  manualCalibStep: 0,
+  manualPoints: {
+    neckY: null,
+    xiphoidY: null,
+    umbilicusY: null,
+    pubisY: null,
+  },
+  hasManualCalib: false,
+
+  // Model & skeleton state
+  currentModelName: null,
+  currentModelIsDemo: false,
+  hasSkeleton: false,
+  validatedBoneCount: 0,
+  joints: {},
+  boneGroupMap: new Map(), // bone.uuid -> anatomical group string
+  silhouetteProfile: null,
+  zTorsoMid: 0,
+  calibBadgeText: 'Ready',
+
+  // Base anchors & live calibrated planes (normalized height = 1.75m)
+  baseAnchors: null,
+  anchors: {
+    yHeadTop: 1.75,
+    yChin: 1.505,
+    yNeckBase: 1.425,
+    yClavicle: 1.410,
+    ySternalAngle: 1.366,
+    yMidChest: 1.295,
+    yXiphoid: 1.249,
+    ySubcostal: 1.137,
+    yUmbilicus: 1.093,
+    yIntertubercular: 1.032,
+    yPubis: 0.915,
+    yCrotch: 0.875,
+    yKnee: 0.505,
+    yAnkle: 0.115,
+    torsoSpan: 0.51,
+    torsoHalfWidth: 0.132,
+    zTorsoMid: 0,
+  },
+
+  // Mesh classification & layer overrides
+  innerMeshes: [],
+  outerMeshes: [],
+  allMeshes: [],
+  meshRoleAuto: new Map(),     // mesh.uuid -> 'inner' | 'outer'
+  meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
+  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite }
+
+  // Projected landmarks cache
+  landmarkMarkers: [],
+  landmarksDirty: true,
+
+  // Background Studio & Performance preferences
+  bgTheme: 'obsidian_crimson',
+  bgPattern: 'dots',
+  bgPatternOpacity: 0.45,
+  bgFloorStyle: 'rings', // 'rings' | 'grid' | 'minimal'
+  bgSyncLights: true,
+  bgCustomImageDataUrl: null,
+  bgCustomImageName: null,
+  bgCustomDim: 0.65,
+  bgCustomBlur: 4,
+  perfMode: 'auto', // 'auto' | 'high' | 'lite'
+};
