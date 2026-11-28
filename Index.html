@@ -1,6 +1,113 @@
 <!DOCTYPE html>
 <html lang="th" class="dark">
 <head>
+  <script>
+window.addEventListener('load', () => {
+  const DB_NAME = 'AnatomyProbeSavedModels', STORE = 'models';
+  let isAutoLoading = false;
+
+  const openDB = () => new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'name' });
+    req.onsuccess = () => res(req.result);
+    req.onerror = () => rej(req.error);
+  });
+
+  const saveModel = async (file) => {
+    const data = await file.arrayBuffer();
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put({ name: file.name, data, lastUsed: Date.now() });
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  };
+
+  const getAllModels = async () => {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+      req.onsuccess = () => res((req.result || []).sort((a, b) => b.lastUsed - a.lastUsed));
+      req.onerror = () => rej(req.error);
+    });
+  };
+
+  const deleteModel = async (name) => {
+    const db = await openDB();
+    return new Promise((res, rej) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).delete(name);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
+    });
+  };
+
+  const fileInput = document.querySelector('input[type="file"]');
+  if (!fileInput) return;
+
+  const loadIntoApp = async (rec) => {
+    const file = new File([rec.data], rec.name, { type: 'model/gltf-binary' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    isAutoLoading = true;
+    fileInput.files = dt.files;
+    fileInput.dispatchEvent(new Event('change', { bubbles: true }));
+    isAutoLoading = false;
+    const db = await openDB();
+    db.transaction(STORE, 'readwrite').objectStore(STORE).put({ ...rec, lastUsed: Date.now() });
+  };
+
+  const wrap = document.createElement('div');
+  wrap.className = 'fixed bottom-3 left-3 z-20 flex flex-col items-start gap-1.5';
+  wrap.innerHTML = `
+    <div id="saved-models-panel" class="hidden glass-surface border border-white/10 rounded-xl p-2 shadow-xl w-52 max-h-56 overflow-y-auto space-y-1"></div>
+    <button id="btn-saved-models" class="glass-surface border border-white/10 hover:border-rose-500/40 rounded-full px-3 py-1.5 text-[11px] text-zinc-300 hover:text-white shadow-lg flex items-center gap-1.5 transition">
+      <span>โมเดลที่จำไว้</span>
+      <span id="saved-models-count" class="px-1.5 py-0.5 rounded-full bg-rose-500/25 text-rose-300 text-[10px] font-semibold">0</span>
+    </button>
+  `;
+  document.body.appendChild(wrap);
+
+  const panel = wrap.querySelector('#saved-models-panel');
+  const countEl = wrap.querySelector('#saved-models-count');
+  wrap.querySelector('#btn-saved-models').addEventListener('click', () => panel.classList.toggle('hidden'));
+
+  const refreshUI = async () => {
+    const list = await getAllModels();
+    countEl.textContent = list.length;
+    panel.innerHTML = list.length ? '' : '<div class="text-[11px] text-zinc-400 px-2 py-1">ยังไม่มีโมเดลที่จำไว้</div>';
+    list.forEach((rec) => {
+      const row = document.createElement('div');
+      row.className = 'flex items-center justify-between gap-1 rounded-lg bg-white/5 hover:bg-white/10 px-2 py-1.5';
+      const btn = document.createElement('button');
+      btn.className = 'text-[11px] text-zinc-100 truncate text-left flex-1';
+      btn.textContent = rec.name.replace(/\.(glb|gltf)$/i, '');
+      btn.onclick = async () => { panel.classList.add('hidden'); await loadIntoApp(rec); await refreshUI(); };
+      const del = document.createElement('button');
+      del.className = 'text-[11px] text-zinc-400 hover:text-rose-400 px-1 shrink-0';
+      del.textContent = '✕';
+      del.onclick = async (e) => { e.stopPropagation(); await deleteModel(rec.name); await refreshUI(); };
+      row.append(btn, del);
+      panel.appendChild(row);
+    });
+    return list;
+  };
+
+  fileInput.addEventListener('change', async (e) => {
+    if (isAutoLoading) return;
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    await saveModel(file);
+    await refreshUI();
+  }, { capture: true });
+
+  setTimeout(async () => {
+    const list = await refreshUI();
+    if (list.length > 0) await loadIntoApp(list[0]);
+  }, 350);
+});
+</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Surface Anatomy Probe 3D</title>
