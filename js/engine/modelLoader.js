@@ -8,9 +8,11 @@ import {
   scene,
   camera,
   controls,
+  clinicalOverlayGroup,
   getActiveModelGroup,
   setActiveModelGroup,
   hideSurfaceMarkers,
+  clearGroupDeep,
 } from './sceneManager.js';
 import {
   normalizeModelToStandardHeight,
@@ -19,29 +21,16 @@ import {
 import { buildSilhouetteProfile } from './silhouetteProfiler.js';
 import {
   computeBaseAnchors,
+  detectAutoPreset,
   cancelManualCalibration,
 } from './calibrationManager.js';
 import { clearSurfaceLandmarks } from './landmarksOverlay.js';
 import {
-  saveModelRecord,
-  touchModelRecord,
+  saveModelFromBuffer,
+  touchModelMeta,
+  getModelRecord,
   getModelCalibration,
 } from '../storage/modelStore.js';
-
-const TEXTURE_KEYS = [
-  'map',
-  'normalMap',
-  'roughnessMap',
-  'metalnessMap',
-  'emissiveMap',
-  'aoMap',
-  'alphaMap',
-  'bumpMap',
-  'displacementMap',
-  'lightMap',
-  'envMap',
-  'specularMap',
-];
 
 const gltfLoader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
@@ -66,44 +55,18 @@ export function isInnerBodyMesh(mesh) {
   return /body|skin|face|head|torso|neck|arm|hand|leg|thigh|foot|ear|eye|mouth|pants|tacet|bandage|stocking|tight/i.test(s);
 }
 
-function disposeMaterialAndTextures(mat) {
-  if (!mat) return;
-  for (const key of TEXTURE_KEYS) {
-    const tex = mat[key];
-    if (tex && typeof tex.dispose === 'function') {
-      tex.dispose();
-    }
-  }
-  if (typeof mat.dispose === 'function') {
-    mat.dispose();
-  }
-}
-
 export function clearActiveModel() {
   cancelManualCalibration(null);
   clearSurfaceLandmarks();
   hideSurfaceMarkers();
+  if (clinicalOverlayGroup) {
+    clearGroupDeep(clinicalOverlayGroup);
+  }
 
   const existing = getActiveModelGroup();
   if (existing) {
     scene.remove(existing);
-    const disposedGeos = new Set();
-    const disposedMats = new Set();
-    existing.traverse((c) => {
-      if (c.isMesh) {
-        if (c.geometry && !disposedGeos.has(c.geometry)) {
-          disposedGeos.add(c.geometry);
-          c.geometry.dispose();
-        }
-        const mats = Array.isArray(c.material) ? c.material : [c.material];
-        mats.forEach((m) => {
-          if (m && !disposedMats.has(m)) {
-            disposedMats.add(m);
-            disposeMaterialAndTextures(m);
-          }
-        });
-      }
-    });
+    clearGroupDeep(existing);
     setActiveModelGroup(null);
   }
 
@@ -115,6 +78,7 @@ export function clearActiveModel() {
   state.outerOrigState.clear();
   state.joints = {};
   state.boneGroupMap.clear();
+  state.rigTopology = null;
   state.silhouetteProfile = null;
   state.hasSkeleton = false;
   state.validatedBoneCount = 0;
@@ -127,14 +91,18 @@ export function clearActiveModel() {
 }
 
 function registerMeshes(model) {
+  const replacedOriginals = new Set();
   model.traverse((child) => {
     if (!child.isMesh) return;
     const origMats = Array.isArray(child.material) ? child.material : [child.material];
     const cloned = origMats.map((m) => {
+      if (!m) return null;
+      replacedOriginals.add(m);
       const c = m.clone();
       c.side = THREE.DoubleSide;
       return c;
-    });
+    }).filter(Boolean);
+
     child.material = cloned.length === 1 ? cloned[0] : cloned;
 
     cloned.forEach((m) => {
@@ -156,6 +124,11 @@ function registerMeshes(model) {
       state.meshRoleAuto.set(child.uuid, 'auto');
     }
     state.meshOverrides.set(child.uuid, 'auto');
+  });
+
+  // Dispose only original material wrappers (textures remain shared with clones)
+  replacedOriginals.forEach((m) => {
+    if (typeof m.dispose === 'function') m.dispose();
   });
 }
 
@@ -214,26 +187,25 @@ export function applyClothesXray() {
   }
 }
 
-async function finalizeLoadedModel(model, modelName, { isDemo = false, showToast, onAfterFinalize }) {
+async function finalizeLoadedModel(pivotGroup, modelName, { isDemo = false, showToast, onAfterFinalize }) {
   state.currentModelName = modelName;
   state.currentModelIsDemo = isDemo;
 
-  registerMeshes(model);
+  registerMeshes(pivotGroup);
 
-  const { zTorsoMid } = normalizeModelToStandardHeight(model, state.innerMeshes, state.allMeshes);
+  const { zTorsoMid } = normalizeModelToStandardHeight(pivotGroup, state.innerMeshes, state.allMeshes);
   state.zTorsoMid = zTorsoMid;
 
-  const { joints, count, boneGroupMap } = extractValidatedSkeleton(model);
+  const { joints, count, boneGroupMap, usedTopology, topologyCount } = extractValidatedSkeleton(pivotGroup);
   state.joints = joints;
   state.validatedBoneCount = count;
   state.hasSkeleton = count >= 6;
   state.boneGroupMap = boneGroupMap;
+  state.rigTopology = { usedTopology, topologyCount };
 
-  // Build Cross-Sectional Silhouette Profile
   const profileMeshes = state.innerMeshes.length > 0 ? state.innerMeshes : state.allMeshes;
   state.silhouetteProfile = buildSilhouetteProfile(profileMeshes, state.boneGroupMap, 0.132, zTorsoMid);
 
-  // Restore saved calibration for this model if present
   state.yOffset = 0;
   state.torsoScale = 1.0;
   const savedCalib = !isDemo ? await getModelCalibration(modelName) : null;
@@ -246,6 +218,11 @@ async function finalizeLoadedModel(model, modelName, { isDemo = false, showToast
       state.manualCalibMode = savedCalib.manualCalibMode || '2tap';
       state.manualPoints = { ...savedCalib.manualPoints };
     }
+  } else if (!isDemo) {
+    // Smart auto-detection of anime vs realistic baseline for newly loaded models
+    state.presetKey = detectAutoPreset(joints, state.silhouetteProfile);
+  } else {
+    state.presetKey = 'anime';
   }
 
   computeBaseAnchors();
@@ -266,7 +243,7 @@ async function finalizeLoadedModel(model, modelName, { isDemo = false, showToast
 }
 
 export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks = {}) {
-  const { showToast, onAfterFinalize, saveToStore = false, fileObj = null } = callbacks;
+  const { showToast, onAfterFinalize, saveToStore = false, fileSize = null } = callbacks;
   const blob = new Blob([arrayBuffer], { type: 'model/gltf-binary' });
   const url = URL.createObjectURL(blob);
   if (showToast) showToast('กำลังโหลดและวิเคราะห์โครงสร้างโมเดล...');
@@ -278,23 +255,23 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
         URL.revokeObjectURL(url);
         clearActiveModel();
 
-        const model = gltf.scene;
-        const grp = new THREE.Group();
-        grp.add(model);
-        setActiveModelGroup(grp);
-        scene.add(grp);
+        // Outer pivotGroup guarantees Z-up / pre-rotated scenes orient cleanly around world Y
+        const pivotGroup = new THREE.Group();
+        pivotGroup.add(gltf.scene);
+        setActiveModelGroup(pivotGroup);
+        scene.add(pivotGroup);
 
-        if (saveToStore && fileObj) {
+        if (saveToStore) {
           try {
-            await saveModelRecord(fileObj);
+            await saveModelFromBuffer(fileName, arrayBuffer, fileSize || arrayBuffer.byteLength);
           } catch (err) {
             if (err.code === 'QUOTA_EXCEEDED' && showToast) {
-              showToast('พื้นที่บันทึกในเครื่องเต็ม (โมเดลยังเปิดใช้งานได้ปกติ)');
+              showToast('พื้นที่บันทึกในเครื่องเต็ม — ลบโมเดลเก่าออกเพื่อเพิ่มที่ว่าง');
             }
           }
         }
 
-        await finalizeLoadedModel(model, fileName, {
+        await finalizeLoadedModel(pivotGroup, fileName, {
           isDemo: false,
           showToast,
           onAfterFinalize,
@@ -313,16 +290,26 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
 }
 
 export async function loadCharacterGLB(file, callbacks = {}) {
+  // Single ArrayBuffer read prevents 2x-3x peak RAM spikes on mobile Safari/Chrome
   const buf = await file.arrayBuffer();
   return loadCharacterFromBuffer(buf, file.name, {
     ...callbacks,
     saveToStore: true,
-    fileObj: file,
+    fileSize: file.size || buf.byteLength,
   });
 }
 
-export async function loadSavedRecord(rec, callbacks = {}) {
-  await touchModelRecord(rec);
+export async function loadSavedRecord(metaOrRecord, callbacks = {}) {
+  const { showToast } = callbacks;
+  let rec = metaOrRecord;
+  if (!rec?.data) {
+    rec = await getModelRecord(metaOrRecord.name);
+  }
+  if (!rec || !rec.data) {
+    if (showToast) showToast(`ไม่พบข้อมูลโมเดล ${metaOrRecord?.name || ''} ในเครื่อง`);
+    return false;
+  }
+  await touchModelMeta(rec.name, rec.size || rec.data.byteLength);
   return loadCharacterFromBuffer(rec.data, rec.name, {
     ...callbacks,
     saveToStore: false,
@@ -347,14 +334,12 @@ export async function loadDemoMannequin(callbacks = {}) {
     return m;
   };
 
-  // Stylized Proportional Mannequin (H = 1.75m, Anime/Game proportion)
   addMesh(new THREE.SphereGeometry(0.098, 28, 22), skinMat, 'body_head', [0, 1.635, 0], [0.86, 1.14, 0.96]);
   addMesh(new THREE.CylinderGeometry(0.040, 0.046, 0.105, 20), skinMat, 'body_neck', [0, 1.47, 0]);
   addMesh(new THREE.CapsuleGeometry(0.114, 0.21, 14, 24), skinMat, 'body_chest', [0, 1.26, 0], [1.06, 1.0, 0.68]);
   addMesh(new THREE.CylinderGeometry(0.090, 0.102, 0.14, 22), skinMat, 'body_waist', [0, 1.10, 0], [1.02, 1.0, 0.66]);
   addMesh(new THREE.CapsuleGeometry(0.112, 0.08, 12, 24), skinMat, 'body_pelvis', [0, 0.95, 0], [1.14, 0.94, 0.72]);
 
-  // Arms (A-Pose)
   [-1, 1].forEach((s) => {
     addMesh(new THREE.SphereGeometry(0.045, 16, 14), skinMat, `body_shoulder_${s}`, [s * 0.168, 1.38, 0]);
     addMesh(new THREE.CapsuleGeometry(0.034, 0.23, 10, 16), skinMat, `body_uarm_${s}`, [s * 0.245, 1.255, 0], [1, 1, 1], [0, 0, s * 0.52]);
@@ -362,7 +347,6 @@ export async function loadDemoMannequin(callbacks = {}) {
     addMesh(new THREE.SphereGeometry(0.031, 14, 12), skinMat, `body_hand_${s}`, [s * 0.46, 0.915, 0.02], [0.85, 1.45, 0.55], [0, 0, s * 0.52]);
   });
 
-  // Legs
   [-1, 1].forEach((s) => {
     addMesh(new THREE.CapsuleGeometry(0.060, 0.36, 12, 18), skinMat, `body_thigh_${s}`, [s * 0.082, 0.70, 0]);
     addMesh(new THREE.SphereGeometry(0.045, 16, 14), skinMat, `body_knee_${s}`, [s * 0.082, 0.495, 0.006]);
@@ -370,11 +354,9 @@ export async function loadDemoMannequin(callbacks = {}) {
     addMesh(new THREE.BoxGeometry(0.066, 0.055, 0.17), skinMat, `body_foot_${s}`, [s * 0.082, 0.028, 0.04]);
   });
 
-  // Outer Dress Shell (for testing X-Ray Clothes & Layer Inspector)
   addMesh(new THREE.CylinderGeometry(0.130, 0.235, 0.42, 28, 1, true), dressMat, 'clothes_skirt', [0, 0.92, 0], [1.0, 1.0, 0.78]);
   addMesh(new THREE.CylinderGeometry(0.126, 0.112, 0.25, 28, 1, true), dressMat, 'clothes_bodice', [0, 1.26, 0], [1.08, 1.0, 0.74]);
 
-  // Humanoid Bone Hierarchy
   const makeBone = (name, pos, parent) => {
     const b = new THREE.Bone();
     b.name = name;
@@ -398,12 +380,12 @@ export async function loadDemoMannequin(callbacks = {}) {
     makeBone(`Foot_${tag}`, [0, -0.37, 0], calf);
   });
 
-  const grp = new THREE.Group();
-  grp.add(model);
-  setActiveModelGroup(grp);
-  scene.add(grp);
+  const pivotGroup = new THREE.Group();
+  pivotGroup.add(model);
+  setActiveModelGroup(pivotGroup);
+  scene.add(pivotGroup);
 
-  await finalizeLoadedModel(model, 'หุ่นตัวอย่าง (Demo)', {
+  await finalizeLoadedModel(pivotGroup, 'หุ่นตัวอย่าง (Demo)', {
     isDemo: true,
     showToast,
     onAfterFinalize,

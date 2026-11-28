@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { analyzeRigTopology } from './rigTopology.js';
 
 const BLACKLIST_LONG_RE = /hair|cloth|skirt|dress|cape|ribbon|wing|breast|boob|oppai|chest_l|chest_r|brow|lash|mouth|tongue|jaw|weapon|prop|flower|feather|sleeve|coat|finger|thumb|twist|helper|pole|target|髪|スカート|リボン|マント|袖/i;
 const BLACKLIST_TOKENS = new Set([
@@ -179,7 +180,7 @@ export function autoOrientToPlusZ(model, bones, bodyPts) {
   }
 
   if (shouldFlip) {
-    model.rotation.y += Math.PI;
+    model.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), Math.PI);
     updateAllSkeletons(model);
   }
 }
@@ -435,6 +436,29 @@ export function extractValidatedSkeleton(model) {
     footL: foot.L, footR: foot.R,
   };
 
+  // Run Topology-Based Rig Graph Analysis & fill any missing joints/boneGroupMap entries
+  const topo = analyzeRigTopology(model, bones);
+  let nameCount = 0;
+  const jointKeys = [
+    'head', 'neck', 'chest', 'spine', 'pelvis',
+    'clavicleL', 'clavicleR', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'handL', 'handR',
+    'thighL', 'thighR', 'calfL', 'calfR', 'footL', 'footR',
+  ];
+  jointKeys.forEach((k) => { if (joints[k]) nameCount++; });
+
+  let filledByTopology = 0;
+  for (const k of jointKeys) {
+    if (!joints[k] && topo.joints[k]) {
+      joints[k] = topo.joints[k];
+      filledByTopology++;
+    }
+  }
+  for (const [uuid, grp] of topo.topologyGroupMap.entries()) {
+    if (!boneGroupMap.has(uuid)) {
+      boneGroupMap.set(uuid, grp);
+    }
+  }
+
   // Strict vertical ordering guards
   const avgY = (a, b) => (a && b) ? (a.y + b.y) * 0.5 : null;
 
@@ -492,5 +516,11 @@ export function extractValidatedSkeleton(model) {
   let count = 0;
   coreKeys.forEach((k) => { if (joints[k]) count++; });
 
-  return { joints, count, boneGroupMap };
+  return {
+    joints,
+    count,
+    boneGroupMap,
+    usedTopology: filledByTopology > 0,
+    topologyCount: topo.count,
+  };
 }

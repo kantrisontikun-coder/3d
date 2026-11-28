@@ -1,11 +1,19 @@
 const DB_NAME = 'AnatomyProbeSavedModels';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_MODELS = 'models';
+const STORE_MODELS_META = 'models_meta';
 const STORE_CALIB = 'calibrations';
 const STORE_BG = 'backgrounds';
+const STORE_STATS = 'study_stats';
+const STORE_BOOKMARKS = 'bookmarks';
 const PREFS_KEY = 'AnatomyProbeStudioPrefs_v2';
 
 let dbPromise = null;
+let onDbBlockedCallback = null;
+
+export function setDbBlockedHandler(fn) {
+  onDbBlockedCallback = fn;
+}
 
 function openDB() {
   if (dbPromise) return dbPromise;
@@ -17,6 +25,7 @@ function openDB() {
     const req = window.indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (event) => {
       const db = event.target.result;
+      // Preserve existing v1/v2 stores cleanly (non-destructive)
       if (!db.objectStoreNames.contains(STORE_MODELS)) {
         db.createObjectStore(STORE_MODELS, { keyPath: 'name' });
       }
@@ -26,8 +35,28 @@ function openDB() {
       if (!db.objectStoreNames.contains(STORE_BG)) {
         db.createObjectStore(STORE_BG, { keyPath: 'id' });
       }
+      // v3 additive stores
+      if (!db.objectStoreNames.contains(STORE_MODELS_META)) {
+        db.createObjectStore(STORE_MODELS_META, { keyPath: 'name' });
+      }
+      if (!db.objectStoreNames.contains(STORE_STATS)) {
+        db.createObjectStore(STORE_STATS, { keyPath: 'zoneId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) {
+        db.createObjectStore(STORE_BOOKMARKS, { keyPath: 'zoneId' });
+      }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => {
+      if (onDbBlockedCallback) onDbBlockedCallback();
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        dbPromise = null;
+      };
+      resolve(db);
+    };
     req.onerror = () => {
       dbPromise = null;
       reject(req.error);
@@ -46,17 +75,23 @@ function wrapTxError(err, reject) {
   }
 }
 
-export async function saveModelRecord(file) {
-  const data = await file.arrayBuffer();
+export async function saveModelFromBuffer(name, arrayBuffer, size = null) {
+  const byteSize = size || arrayBuffer.byteLength;
+  const now = Date.now();
   const db = await openDB();
   return new Promise((resolve, reject) => {
     try {
-      const tx = db.transaction(STORE_MODELS, 'readwrite');
+      const tx = db.transaction([STORE_MODELS, STORE_MODELS_META], 'readwrite');
       tx.objectStore(STORE_MODELS).put({
-        name: file.name,
-        data,
-        size: file.size || data.byteLength,
-        lastUsed: Date.now(),
+        name,
+        data: arrayBuffer,
+        size: byteSize,
+        lastUsed: now,
+      });
+      tx.objectStore(STORE_MODELS_META).put({
+        name,
+        size: byteSize,
+        lastUsed: now,
       });
       tx.oncomplete = () => resolve();
       tx.onerror = () => wrapTxError(tx.error, reject);
@@ -67,50 +102,131 @@ export async function saveModelRecord(file) {
   });
 }
 
-export async function touchModelRecord(rec) {
+export async function saveModelRecord(file) {
+  const data = await file.arrayBuffer();
+  return saveModelFromBuffer(file.name, data, file.size || data.byteLength);
+}
+
+/**
+ * Lightweight metadata-only touch (never rewrites the 50MB GLB blob!).
+ */
+export async function touchModelMeta(name, size = 0) {
+  if (!name) return;
   try {
     const db = await openDB();
-    return await new Promise((resolve) => {
-      const tx = db.transaction(STORE_MODELS, 'readwrite');
-      tx.objectStore(STORE_MODELS).put({
-        name: rec.name,
-        data: rec.data,
-        size: rec.size || (rec.data ? rec.data.byteLength : 0),
-        lastUsed: Date.now(),
-      });
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_MODELS_META, 'readwrite');
+      const store = tx.objectStore(STORE_MODELS_META);
+      const getReq = store.get(name);
+      getReq.onsuccess = () => {
+        const existing = getReq.result;
+        store.put({
+          name,
+          size: existing?.size || size,
+          lastUsed: Date.now(),
+        });
+      };
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });
   } catch {
-    // Non-fatal
+    // non-fatal
   }
 }
 
-export async function getAllSavedModels() {
+export async function getModelRecord(name) {
+  if (!name) return null;
   try {
     const db = await openDB();
-    return await new Promise((resolve, reject) => {
-      const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).getAll();
-      req.onsuccess = () => {
-        const list = (req.result || []).sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
-        resolve(list);
-      };
+    return await new Promise((resolve) => {
+      const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).get(name);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads lightweight metadata only (`models_meta`) so opening the app never loads
+ * every saved .glb ArrayBuffer into RAM simultaneously!
+ * Auto-backfills `models_meta` seamlessly from legacy v1/v2 `models` via cursor.
+ */
+export async function getAllSavedModelsMeta() {
+  try {
+    const db = await openDB();
+    const metaList = await new Promise((resolve, reject) => {
+      const req = db.transaction(STORE_MODELS_META, 'readonly').objectStore(STORE_MODELS_META).getAll();
+      req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
+
+    if (metaList.length > 0) {
+      return metaList.sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    }
+
+    // Check if legacy `models` has items to backfill one-by-one via cursor (low RAM)
+    const keys = await new Promise((resolve) => {
+      const req = db.transaction(STORE_MODELS, 'readonly').objectStore(STORE_MODELS).getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    if (keys.length === 0) return [];
+
+    const backfilled = [];
+    for (const key of keys) {
+      const rec = await getModelRecord(key);
+      if (!rec) continue;
+      const item = {
+        name: rec.name,
+        size: rec.size || rec.data?.byteLength || 0,
+        lastUsed: rec.lastUsed || Date.now(),
+      };
+      backfilled.push(item);
+      await new Promise((resolve) => {
+        const tx = db.transaction(STORE_MODELS_META, 'readwrite');
+        tx.objectStore(STORE_MODELS_META).put(item);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+    return backfilled.sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
   } catch {
     return [];
   }
 }
 
+// Legacy alias kept for compatibility if anything calls it
+export async function getAllSavedModels() {
+  return getAllSavedModelsMeta();
+}
+
 export async function deleteSavedModel(name) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE_MODELS, STORE_CALIB], 'readwrite');
+    const tx = db.transaction([STORE_MODELS, STORE_MODELS_META, STORE_CALIB], 'readwrite');
     tx.objectStore(STORE_MODELS).delete(name);
+    tx.objectStore(STORE_MODELS_META).delete(name);
     tx.objectStore(STORE_CALIB).delete(name);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+}
+
+export async function getStorageEstimate() {
+  try {
+    if (navigator.storage?.estimate) {
+      const est = await navigator.storage.estimate();
+      return {
+        usedBytes: est.usage || 0,
+        quotaBytes: est.quota || 0,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { usedBytes: 0, quotaBytes: 0 };
 }
 
 export async function saveModelCalibration(modelName, calibData) {
@@ -197,6 +313,96 @@ export async function clearCustomBackground() {
     return await new Promise((resolve) => {
       const tx = db.transaction(STORE_BG, 'readwrite');
       tx.objectStore(STORE_BG).delete('custom_wallpaper');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
+  }
+}
+
+// =========================================================================
+// STUDY STATS & BOOKMARKS (v3)
+// =========================================================================
+export async function getAllStudyStats() {
+  try {
+    const db = await openDB();
+    const list = await new Promise((resolve) => {
+      const req = db.transaction(STORE_STATS, 'readonly').objectStore(STORE_STATS).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    const map = new Map();
+    for (const item of list) {
+      map.set(item.zoneId, item);
+    }
+    return map;
+  } catch {
+    return new Map();
+  }
+}
+
+export async function recordZoneStudyResult(zoneId, isCorrect) {
+  if (!zoneId) return null;
+  try {
+    const db = await openDB();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE_STATS, 'readwrite');
+      const store = tx.objectStore(STORE_STATS);
+      const getReq = store.get(zoneId);
+      let updated = null;
+      getReq.onsuccess = () => {
+        const cur = getReq.result || {
+          zoneId,
+          attempts: 0,
+          wrongCount: 0,
+          correctCount: 0,
+          lastWrongAt: 0,
+        };
+        cur.attempts += 1;
+        if (isCorrect) {
+          cur.correctCount += 1;
+        } else {
+          cur.wrongCount += 1;
+          cur.lastWrongAt = Date.now();
+        }
+        updated = cur;
+        store.put(cur);
+      };
+      tx.oncomplete = () => resolve(updated);
+      tx.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getAllBookmarks() {
+  try {
+    const db = await openDB();
+    const keys = await new Promise((resolve) => {
+      const req = db.transaction(STORE_BOOKMARKS, 'readonly').objectStore(STORE_BOOKMARKS).getAllKeys();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    return new Set(keys);
+  } catch {
+    return new Set();
+  }
+}
+
+export async function setZoneBookmark(zoneId, bookmarked) {
+  if (!zoneId) return;
+  try {
+    const db = await openDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_BOOKMARKS, 'readwrite');
+      const store = tx.objectStore(STORE_BOOKMARKS);
+      if (bookmarked) {
+        store.put({ zoneId, createdAt: Date.now() });
+      } else {
+        store.delete(zoneId);
+      }
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
     });

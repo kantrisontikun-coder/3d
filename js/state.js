@@ -2,11 +2,18 @@ export const state = {
   // Display & mode flags
   xrayClothes: false,
   clothesOpacity: 0.22,
+  overlayMode: 'none', // 'none' | 'landmarks' | 'exam' | 'referred' | 'dermatomes'
   showLandmarks: false,
   showGuides: false,
   quizMode: false,
 
-  // Quiz state
+  // Clinical Overlays state
+  examFilter: 'all', // 'all' | 'heart' | 'pulse' | 'tender'
+  referredOrgan: 'heart', // 'heart' | 'gallbladder' | 'pancreas' | 'spleen' | 'kidney' | 'appendix'
+  dermatomeFilter: 'all', // 'all' | 'C4' | 'T4' | 'T10' | 'L1' | 'L4' | 'S1'
+
+  // Quiz & Study state
+  quizType: 'direct', // 'direct' | 'vignette' | 'weak'
   quizCategory: 'all',
   quizScore: 0,
   quizStreak: 0,
@@ -14,6 +21,8 @@ export const state = {
   quizAttempts: 0,
   quizHits: 0,
   quizTarget: null,
+  studyStats: new Map(), // zoneId -> { attempts, wrongCount, correctCount, lastWrongAt }
+  bookmarks: new Set(),  // Set<zoneId>
 
   // Calibration & proportion state
   presetKey: 'anime',
@@ -36,6 +45,7 @@ export const state = {
   validatedBoneCount: 0,
   joints: {},
   boneGroupMap: new Map(), // bone.uuid -> anatomical group string
+  rigTopology: null,
   silhouetteProfile: null,
   zTorsoMid: 0,
   calibBadgeText: 'Ready',
@@ -70,9 +80,11 @@ export const state = {
   meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
   outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite }
 
-  // Projected landmarks cache
+  // Projected overlays cache
   landmarkMarkers: [],
   landmarksDirty: true,
+  examMarkers: [],
+  overlaysDirty: true,
 
   // Background Studio & Performance preferences
   bgTheme: 'obsidian_crimson',

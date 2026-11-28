@@ -5,22 +5,35 @@ import {
   renderer,
   stepScene,
   getActiveModelGroup,
+  getLastOrbitEndTime,
   placeSurfaceMarker,
 } from './engine/sceneManager.js';
 import { performSmartRaycast } from './engine/raycastEngine.js';
 import { classifyTappedPoint } from './engine/anatomyClassifier.js';
-import { handleManualCalibrationTap } from './engine/calibrationManager.js';
+import {
+  handleManualCalibrationTap,
+  setOnCalibrationChanged,
+} from './engine/calibrationManager.js';
 import {
   updateLandmarks2D,
   cacheLandmarkDimensions,
   setLandmarkSelectHandler,
 } from './engine/landmarksOverlay.js';
 import {
+  updateClinicalOverlays2D,
+  cacheClinicalOverlayDimensions,
+} from './engine/clinicalOverlays.js';
+import {
   applyBackgroundStudio,
   restoreCustomWallpaper,
 } from './engine/backgroundStudio.js';
 import { loadSavedRecord } from './engine/modelLoader.js';
-import { loadUserPrefs } from './storage/modelStore.js';
+import {
+  loadUserPrefs,
+  getAllStudyStats,
+  getAllBookmarks,
+  setDbBlockedHandler,
+} from './storage/modelStore.js';
 import { hideInfoCard } from './ui/infoCard.js';
 import { refreshLayerInspector } from './ui/layerInspector.js';
 import {
@@ -30,38 +43,69 @@ import {
   syncCalibrationSlidersUI,
   syncBackgroundStudioUI,
   refreshSavedModelsUI,
+  refreshActiveOverlays,
   handleInspectionResult,
   closeAllDrawers,
+  hideOverlayInfoCard,
 } from './ui/uiController.js';
 
-const pointerDownPos = new THREE.Vector2();
-let pointerDownTime = 0;
-let activePointerCount = 0;
-let hadMultiTouch = false;
+const pointerMap = new Map();
+let gestureWasMulti = false;
+let rafId = null;
 
 function onPointerDown(e) {
-  activePointerCount++;
-  if (activePointerCount > 1) {
-    hadMultiTouch = true;
-    return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  pointerMap.set(e.pointerId, {
+    startX: e.clientX,
+    startY: e.clientY,
+    maxDist: 0,
+    startTime: performance.now(),
+  });
+  if (pointerMap.size > 1) {
+    gestureWasMulti = true;
   }
-  hadMultiTouch = false;
-  pointerDownPos.set(e.clientX, e.clientY);
-  pointerDownTime = performance.now();
+}
+
+function onPointerMove(e) {
+  const rec = pointerMap.get(e.pointerId);
+  if (!rec) return;
+  const dist = Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY);
+  if (dist > rec.maxDist) {
+    rec.maxDist = dist;
+  }
+}
+
+function resetPointerState(e) {
+  pointerMap.delete(e.pointerId);
+  if (pointerMap.size === 0) {
+    gestureWasMulti = false;
+  }
 }
 
 function onPointerUp(e) {
-  activePointerCount = Math.max(0, activePointerCount - 1);
-  if (hadMultiTouch || activePointerCount > 0) {
-    if (activePointerCount === 0) hadMultiTouch = false;
+  const rec = pointerMap.get(e.pointerId);
+  if (!rec) return;
+  pointerMap.delete(e.pointerId);
+
+  if (gestureWasMulti || pointerMap.size > 0) {
+    if (pointerMap.size === 0) gestureWasMulti = false;
     return;
   }
-  if (!getActiveModelGroup()) return;
-  if (e.button && e.button !== 0) return;
 
-  const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-  const elapsed = performance.now() - pointerDownTime;
-  if (dist >= 8 || elapsed >= 380) return;
+  // Reject pointer releases outside canvas (e.g. dragged onto HUD/drawer/offscreen)
+  if (!renderer || e.target !== renderer.domElement) return;
+  if (!getActiveModelGroup()) return;
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+  const finalDist = Math.hypot(e.clientX - rec.startX, e.clientY - rec.startY);
+  const maxTravel = Math.max(rec.maxDist, finalDist);
+  const elapsed = performance.now() - rec.startTime;
+  if (maxTravel >= 8 || elapsed >= 380) return;
+
+  // Reject accidental stray taps immediately after finishing a real orbit/zoom gesture
+  const now = performance.now();
+  const orbitEnd = getLastOrbitEndTime();
+  if (orbitEnd > 0 && now - orbitEnd < 180) return;
 
   // Dismiss any open floating drawer when tapping directly onto 3D viewport
   closeAllDrawers();
@@ -74,7 +118,10 @@ function onPointerUp(e) {
 
   const pick = performSmartRaycast(ndc);
   if (!pick) {
-    if (!state.quizMode && state.manualCalibStep === 0) hideInfoCard();
+    if (!state.quizMode && state.manualCalibStep === 0) {
+      hideInfoCard();
+      if (state.overlayMode !== 'referred') hideOverlayInfoCard();
+    }
     return;
   }
 
@@ -85,7 +132,8 @@ function onPointerUp(e) {
   }
 
   placeSurfaceMarker(pick.hit.point, pick.normal);
-  const result = classifyTappedPoint(pick.hit.point, pick.normal, pick.boneInfo);
+  const anatNormal = pick.anatomicalNormal || pick.normal;
+  const result = classifyTappedPoint(pick.hit.point, anatNormal, pick.boneInfo);
   const depthText = pick.boneInfo && pick.boneInfo.confidence >= 0.54
     ? `${pick.depthBadge} • Skin Weight ✓`
     : pick.depthBadge;
@@ -105,14 +153,49 @@ function applyStoredPreferences() {
   if (typeof prefs.quizBestStreak === 'number') state.quizBestStreak = prefs.quizBestStreak;
 }
 
+function startRenderLoop() {
+  if (rafId !== null || document.hidden) return;
+  rafId = requestAnimationFrame(animate);
+}
+
+function stopRenderLoop() {
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+}
+
 function animate(now) {
-  requestAnimationFrame(animate);
+  rafId = null;
+  if (document.hidden) return;
   stepScene(now);
   updateLandmarks2D();
+  updateClinicalOverlays2D();
+  rafId = requestAnimationFrame(animate);
+}
+
+async function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  try {
+    await navigator.serviceWorker.register('./sw.js');
+  } catch (err) {
+    console.warn('Service Worker registration skipped:', err);
+  }
 }
 
 async function bootstrap() {
   applyStoredPreferences();
+
+  setDbBlockedHandler(() => {
+    showToast('กรุณาปิดแท็บอื่นของแอปนี้ชั่วคราวเพื่อให้ฐานข้อมูลอัปเดตสำเร็จ');
+  });
+
+  const [studyStats, bookmarks] = await Promise.all([
+    getAllStudyStats(),
+    getAllBookmarks(),
+  ]);
+  state.studyStats = studyStats;
+  state.bookmarks = bookmarks;
 
   const canvasWrap = document.getElementById('canvas-wrap');
   initScene(canvasWrap);
@@ -121,24 +204,36 @@ async function bootstrap() {
   await restoreCustomWallpaper();
 
   setLandmarkSelectHandler(handleInspectionResult);
+  setOnCalibrationChanged(() => refreshActiveOverlays());
   bindUI();
   syncBackgroundStudioUI();
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
-  renderer.domElement.addEventListener('pointerup', onPointerUp);
-  renderer.domElement.addEventListener('pointercancel', () => {
-    activePointerCount = 0;
-    hadMultiTouch = false;
-  });
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
+  window.addEventListener('pointerup', onPointerUp);
+  window.addEventListener('pointercancel', resetPointerState);
 
   window.addEventListener('resize', () => {
     cacheLandmarkDimensions();
+    cacheClinicalOverlayDimensions();
     state.landmarksDirty = true;
+    state.overlaysDirty = true;
   });
 
-  requestAnimationFrame(animate);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopRenderLoop();
+    } else {
+      state.landmarksDirty = true;
+      state.overlaysDirty = true;
+      startRenderLoop();
+    }
+  });
 
-  // Auto-load most recently used GLB model cleanly with zero race condition!
+  startRenderLoop();
+  registerServiceWorker();
+
+  // Auto-load most recently used GLB model via lightweight metadata list first
   const list = await refreshSavedModelsUI();
   if (list.length > 0) {
     await loadSavedRecord(list[0], {
@@ -147,6 +242,7 @@ async function bootstrap() {
         syncCalibrationSlidersUI();
         refreshLayerInspector();
         refreshSavedModelsUI();
+        refreshActiveOverlays();
       },
     });
   }

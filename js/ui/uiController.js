@@ -1,7 +1,9 @@
 import { state } from '../state.js';
 import { DARK_THEMES, BG_PATTERNS } from '../data/themes.js';
+import { KEY_DERMATOMES } from '../data/clinicalOverlays.js';
 import {
-  getAllSavedModels,
+  getAllSavedModelsMeta,
+  getStorageEstimate,
   deleteSavedModel,
   getAllCalibratedModelNames,
 } from '../storage/modelStore.js';
@@ -30,12 +32,17 @@ import {
   removeCustomWallpaper,
 } from '../engine/backgroundStudio.js';
 import { cacheLandmarkDimensions, updateLandmarks2D } from '../engine/landmarksOverlay.js';
-import { showInfoCard, hideInfoCard } from './infoCard.js';
-import { initQuizUI, handleQuizAttempt, setQuizActive } from './quizController.js';
-import { initAtlasPanel } from './atlasPanel.js';
+import {
+  buildClinicalOverlay,
+  clearClinicalOverlays,
+  setOverlaySelectHandler,
+} from '../engine/clinicalOverlays.js';
+import { showInfoCard, hideInfoCard, initInfoCard, setBookmarkChangedHandler } from './infoCard.js';
+import { initQuizUI, handleQuizAttempt, setQuizActive, setQuizStatsUpdatedHandler } from './quizController.js';
+import { initAtlasPanel, renderAtlasList } from './atlasPanel.js';
 import { initLayerInspector, refreshLayerInspector } from './layerInspector.js';
 
-const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel'];
+const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
 let toastTimer = null;
 
@@ -78,6 +85,138 @@ function toggleDrawer(id) {
   if (id === 'offset-panel' && willOpen) {
     refreshLayerInspector();
   }
+  if (id === 'saved-models-panel' && willOpen) {
+    refreshSavedModelsUI();
+  }
+}
+
+export function hideOverlayInfoCard() {
+  document.getElementById('overlay-info-card')?.classList.add('hidden');
+}
+
+export function showOverlayInfoCard(kind, data) {
+  const card = document.getElementById('overlay-info-card');
+  if (!card || !data) return;
+
+  hideInfoCard();
+
+  const kicker = document.getElementById('overlay-card-kicker');
+  const title = document.getElementById('overlay-card-title');
+  const meta = document.getElementById('overlay-card-meta');
+  const body = document.getElementById('overlay-card-body');
+  const pearlWrap = document.getElementById('overlay-card-pearl-wrap');
+  const pearlLabel = document.getElementById('overlay-card-pearl-label');
+  const pearl = document.getElementById('overlay-card-pearl');
+
+  if (kind === 'exam') {
+    const groupLabels = { heart: 'ฟังเสียงหัวใจ', pulse: 'คลำชีพจรหลัก', tender: 'จุดกดเจ็บ / เคาะเจ็บ' };
+    if (kicker) kicker.textContent = `Physical Exam • ${groupLabels[data.group] || 'ตรวจร่างกาย'}`;
+    if (title) title.textContent = data.title;
+    if (meta) meta.textContent = `ตำแหน่ง: ${data.site}`;
+    if (body) body.textContent = `วิธีตรวจ: ${data.technique}`;
+    if (pearlWrap && pearlLabel && pearl) {
+      pearlWrap.classList.remove('hidden');
+      pearlLabel.textContent = 'สิ่งที่ตรวจพบสำคัญ: ';
+      pearl.textContent = data.finding;
+    }
+  } else if (kind === 'referred') {
+    if (kicker) kicker.textContent = 'Referred Pain Map';
+    if (title) title.textContent = data.name;
+    if (meta) {
+      meta.textContent = `ปวดหลัก: ${data.primary.label} → ร้าวไป: ${data.referred.map((r) => r.label).join(' • ')}`;
+    }
+    if (body) body.textContent = data.mechanism;
+    if (pearlWrap && pearlLabel && pearl) {
+      pearlWrap.classList.remove('hidden');
+      pearlLabel.textContent = 'Clinical Pearl: ';
+      pearl.textContent = data.pearl;
+    }
+  } else if (kind === 'dermatome') {
+    if (kicker) kicker.textContent = `Dermatome Level ${data.level}`;
+    if (title) title.textContent = data.title;
+    if (meta) meta.textContent = `แนวอ้างอิง: ${data.landmark}`;
+    if (body) body.textContent = data.clinical;
+    if (pearlWrap) pearlWrap.classList.add('hidden');
+  }
+
+  card.classList.remove('hidden');
+}
+
+export function syncOverlayMenuUI() {
+  const mode = state.overlayMode;
+  document.getElementById('btn-overlays')?.classList.toggle('active-tool', mode !== 'none');
+
+  document.querySelectorAll('[data-overlay-mode]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.overlayMode === mode);
+  });
+
+  document.getElementById('exam-filter-bar')?.classList.toggle('hidden', mode !== 'exam');
+  document.getElementById('referred-organ-bar')?.classList.toggle('hidden', mode !== 'referred');
+  document.getElementById('dermatome-filter-bar')?.classList.toggle('hidden', mode !== 'dermatomes');
+
+  document.querySelectorAll('[data-exam-filter]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.examFilter === state.examFilter);
+  });
+  document.querySelectorAll('[data-referred-organ]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.referredOrgan === state.referredOrgan);
+  });
+  document.querySelectorAll('[data-dermatome]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.dermatome === state.dermatomeFilter);
+  });
+}
+
+export function refreshActiveOverlays() {
+  if (state.overlayMode === 'landmarks') {
+    state.landmarksDirty = true;
+    cacheLandmarkDimensions();
+    updateLandmarks2D();
+  } else if (state.overlayMode === 'exam' || state.overlayMode === 'referred' || state.overlayMode === 'dermatomes') {
+    buildClinicalOverlay();
+  }
+}
+
+export function setOverlayMode(mode, { silent = false } = {}) {
+  state.overlayMode = mode;
+  state.showLandmarks = mode === 'landmarks';
+
+  if (state.showLandmarks) {
+    if (state.quizMode) setQuizActive(false);
+    clearClinicalOverlays();
+    document.getElementById('overlay-pins-layer')?.classList.add('hidden');
+    document.getElementById('overlay-lines')?.classList.add('hidden');
+    hideOverlayInfoCard();
+
+    document.getElementById('landmarks-layer')?.classList.remove('hidden');
+    document.getElementById('landmarks-lines')?.classList.remove('hidden');
+    state.landmarksDirty = true;
+    cacheLandmarkDimensions();
+    updateLandmarks2D();
+    if (!silent) showToast('แสดงจุดอ้างอิงพื้นฐาน 16 จุด (หมุนดูหน้า-หลังได้)');
+  } else if (mode === 'exam' || mode === 'referred' || mode === 'dermatomes') {
+    if (state.quizMode) setQuizActive(false);
+    document.getElementById('landmarks-layer')?.classList.add('hidden');
+    document.getElementById('landmarks-lines')?.classList.add('hidden');
+
+    if (mode !== 'referred') {
+      hideOverlayInfoCard();
+    }
+    buildClinicalOverlay();
+    if (!silent) {
+      if (mode === 'exam') showToast('เปิดแผนที่จุดตรวจร่างกาย 15 จุด (กดที่หมุดเพื่ออ่านวิธีตรวจ)');
+      else if (mode === 'referred') showToast('เปิดแผนที่อาการปวดร้าวจากอวัยวะภายใน (Referred Pain)');
+      else showToast('เปิดแผนที่แนวประสาทไขสันหลังสำคัญ (Dermatomes)');
+    }
+  } else {
+    document.getElementById('landmarks-layer')?.classList.add('hidden');
+    document.getElementById('landmarks-lines')?.classList.add('hidden');
+    clearClinicalOverlays();
+    document.getElementById('overlay-pins-layer')?.classList.add('hidden');
+    document.getElementById('overlay-lines')?.classList.add('hidden');
+    hideOverlayInfoCard();
+    if (!silent) showToast('ปิดแผนที่ 3D Overlay แล้ว');
+  }
+
+  syncOverlayMenuUI();
 }
 
 export function setGuidesVisible(visible) {
@@ -114,14 +253,30 @@ export function syncCalibrationSlidersUI() {
 export async function refreshSavedModelsUI() {
   const panelList = document.getElementById('saved-models-list');
   const countEl = document.getElementById('saved-models-count');
+  const usageEl = document.getElementById('storage-usage-text');
   if (!panelList || !countEl) return [];
 
-  const [list, calibratedSet] = await Promise.all([
-    getAllSavedModels(),
+  const [list, calibratedSet, storageEst] = await Promise.all([
+    getAllSavedModelsMeta(),
     getAllCalibratedModelNames(),
+    getStorageEstimate(),
   ]);
 
   countEl.textContent = String(list.length);
+
+  if (usageEl) {
+    const modelMb = list.reduce((acc, item) => acc + (item.size || 0), 0) / (1024 * 1024);
+    if (storageEst?.quotaBytes > 0) {
+      const usedMb = storageEst.usedBytes / (1024 * 1024);
+      const quotaMb = storageEst.quotaBytes / (1024 * 1024);
+      const quotaStr = quotaMb >= 1024 ? `${(quotaMb / 1024).toFixed(1)} GB` : `${quotaMb.toFixed(0)} MB`;
+      const pct = Math.min(100, Math.round((storageEst.usedBytes / storageEst.quotaBytes) * 100));
+      usageEl.textContent = `โมเดล ${modelMb.toFixed(1)} MB • แคช ${usedMb.toFixed(1)} MB / ${quotaStr} (${pct}%)`;
+    } else {
+      usageEl.textContent = `พื้นที่โมเดลในเครื่อง: ${modelMb.toFixed(1)} MB`;
+    }
+  }
+
   panelList.innerHTML = '';
 
   if (list.length === 0) {
@@ -140,7 +295,7 @@ export async function refreshSavedModelsUI() {
     btn.type = 'button';
     btn.className = 'saved-model-btn';
     const cleanName = rec.name.replace(/\.(glb|gltf)$/i, '');
-    const sizeMb = ((rec.size || rec.data?.byteLength || 0) / (1024 * 1024)).toFixed(1);
+    const sizeMb = ((rec.size || 0) / (1024 * 1024)).toFixed(1);
     const calTag = calibratedSet.has(rec.name) ? ' • Calibrated ✓' : '';
     btn.innerHTML = `<span class="saved-model-name">${cleanName}</span><span class="saved-model-meta">${sizeMb} MB${calTag}</span>`;
 
@@ -152,6 +307,7 @@ export async function refreshSavedModelsUI() {
           syncCalibrationSlidersUI();
           refreshLayerInspector();
           refreshSavedModelsUI();
+          refreshActiveOverlays();
         },
       });
     });
@@ -212,7 +368,7 @@ function initBackgroundStudioUI() {
       btn.addEventListener('click', () => {
         state.bgPattern = p.id;
         syncBackgroundStudioUI();
-        applyBackgroundStudio();
+        applyBackgroundStudio({ persist: true, cssOnly: true });
       });
       patGrid.appendChild(btn);
     });
@@ -222,7 +378,10 @@ function initBackgroundStudioUI() {
   patOpacity?.addEventListener('input', (e) => {
     state.bgPatternOpacity = parseInt(e.target.value, 10) / 100;
     document.getElementById('bg-pattern-opacity-val').textContent = `${e.target.value}%`;
-    applyBackgroundStudio();
+    applyBackgroundStudio({ persist: false, cssOnly: true });
+  });
+  patOpacity?.addEventListener('change', () => {
+    applyBackgroundStudio({ persist: true, cssOnly: true });
   });
 
   document.querySelectorAll('[data-floor-style]').forEach((btn) => {
@@ -261,16 +420,24 @@ function initBackgroundStudioUI() {
     showToast('ลบภาพพื้นหลังที่อัปโหลดแล้ว');
   });
 
-  document.getElementById('bg-dim-slider')?.addEventListener('input', (e) => {
+  const dimSlider = document.getElementById('bg-dim-slider');
+  dimSlider?.addEventListener('input', (e) => {
     state.bgCustomDim = parseInt(e.target.value, 10) / 100;
     document.getElementById('bg-dim-val').textContent = `${e.target.value}%`;
-    applyBackgroundStudio();
+    applyBackgroundStudio({ persist: false, cssOnly: true });
+  });
+  dimSlider?.addEventListener('change', () => {
+    applyBackgroundStudio({ persist: true, cssOnly: true });
   });
 
-  document.getElementById('bg-blur-slider')?.addEventListener('input', (e) => {
+  const blurSlider = document.getElementById('bg-blur-slider');
+  blurSlider?.addEventListener('input', (e) => {
     state.bgCustomBlur = parseInt(e.target.value, 10);
     document.getElementById('bg-blur-val').textContent = `${e.target.value}px`;
-    applyBackgroundStudio();
+    applyBackgroundStudio({ persist: false, cssOnly: true });
+  });
+  blurSlider?.addEventListener('change', () => {
+    applyBackgroundStudio({ persist: true, cssOnly: true });
   });
 
   document.querySelectorAll('[data-perf-mode]').forEach((btn) => {
@@ -338,6 +505,7 @@ export function handleInspectionResult(result, depthBadge) {
     handleQuizAttempt(result, showToast);
     return;
   }
+  hideOverlayInfoCard();
   showInfoCard(result.zone, result, depthBadge);
 }
 
@@ -349,6 +517,7 @@ export function bindUI() {
     syncCalibrationSlidersUI();
     refreshLayerInspector();
     refreshSavedModelsUI();
+    refreshActiveOverlays();
   };
 
   document.getElementById('btn-upload')?.addEventListener('click', openPicker);
@@ -385,18 +554,61 @@ export function bindUI() {
     showToast(state.xrayClothes ? 'เปิดโหมดโปร่งชุดแล้ว (จิ้มทะลุถึงผิวตัวได้)' : 'ปิดโหมดโปร่งชุดแล้ว');
   });
 
-  // Top Bar: Floating Landmarks
-  document.getElementById('btn-landmarks')?.addEventListener('click', () => {
-    state.showLandmarks = !state.showLandmarks;
-    state.landmarksDirty = true;
-    document.getElementById('btn-landmarks')?.classList.toggle('active-tool', state.showLandmarks);
-    document.getElementById('landmarks-layer')?.classList.toggle('hidden', !state.showLandmarks);
-    document.getElementById('landmarks-lines')?.classList.toggle('hidden', !state.showLandmarks);
-    if (state.showLandmarks) {
-      cacheLandmarkDimensions();
-      updateLandmarks2D();
-      showToast('แสดงจุดอ้างอิง 16 จุด (หมุนดูหน้า-หลังได้)');
-    }
+  // Top Bar: 3D Clinical Overlays Menu
+  document.getElementById('btn-overlays')?.addEventListener('click', () => {
+    toggleDrawer('overlay-menu-panel');
+  });
+  document.getElementById('btn-overlay-menu-close')?.addEventListener('click', () => {
+    closeAllDrawers();
+  });
+  document.getElementById('btn-close-overlay-card')?.addEventListener('click', () => {
+    hideOverlayInfoCard();
+  });
+
+  document.querySelectorAll('[data-overlay-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setOverlayMode(btn.dataset.overlayMode);
+    });
+  });
+
+  document.querySelectorAll('[data-exam-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.examFilter = btn.dataset.examFilter;
+      if (state.overlayMode !== 'exam') {
+        setOverlayMode('exam');
+      } else {
+        syncOverlayMenuUI();
+        buildClinicalOverlay();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-referred-organ]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.referredOrgan = btn.dataset.referredOrgan;
+      if (state.overlayMode !== 'referred') {
+        setOverlayMode('referred');
+      } else {
+        syncOverlayMenuUI();
+        buildClinicalOverlay();
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-dermatome]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.dermatomeFilter = btn.dataset.dermatome;
+      if (state.overlayMode !== 'dermatomes') {
+        setOverlayMode('dermatomes');
+      } else {
+        syncOverlayMenuUI();
+        buildClinicalOverlay();
+        if (state.dermatomeFilter !== 'all' && KEY_DERMATOMES) {
+          const hit = KEY_DERMATOMES.find((d) => d.level === state.dermatomeFilter);
+          if (hit) showOverlayInfoCard('dermatome', hit);
+        }
+      }
+    });
   });
 
   // Top Bar: Atlas 55 Zones
@@ -410,11 +622,8 @@ export function bindUI() {
     if (state.manualCalibStep > 0) cancelManualCalibration(null);
     closeAllDrawers();
     const next = !state.quizMode;
-    if (next && state.showLandmarks) {
-      state.showLandmarks = false;
-      document.getElementById('btn-landmarks')?.classList.remove('active-tool');
-      document.getElementById('landmarks-layer')?.classList.add('hidden');
-      document.getElementById('landmarks-lines')?.classList.add('hidden');
+    if (next && state.overlayMode !== 'none') {
+      setOverlayMode('none', { silent: true });
     }
     setQuizActive(next);
   });
@@ -461,6 +670,7 @@ export function bindUI() {
   const beforeCalibStart = () => {
     closeAllDrawers();
     hideInfoCard();
+    hideOverlayInfoCard();
     if (state.quizMode) setQuizActive(false);
   };
 
@@ -484,6 +694,7 @@ export function bindUI() {
     updatePresetButtons();
     computeBaseAnchors();
     persistCurrentCalibration();
+    refreshActiveOverlays();
     showToast('สลับเป็นสัดส่วน Anime / เกม');
   });
 
@@ -493,6 +704,7 @@ export function bindUI() {
     updatePresetButtons();
     computeBaseAnchors();
     persistCurrentCalibration();
+    refreshActiveOverlays();
     showToast('สลับเป็นสัดส่วนมนุษย์จริง');
   });
 
@@ -504,6 +716,7 @@ export function bindUI() {
     state.yOffset = parseFloat(e.target.value);
     document.getElementById('offset-val').textContent = `${(state.yOffset * 100).toFixed(1)} cm`;
     applyOffsetsAndRebuild();
+    refreshActiveOverlays();
   });
   document.getElementById('offset-slider')?.addEventListener('change', () => {
     persistCurrentCalibration();
@@ -513,6 +726,7 @@ export function bindUI() {
     state.torsoScale = parseFloat(e.target.value);
     document.getElementById('scale-val').textContent = `${state.torsoScale.toFixed(2)}×`;
     applyOffsetsAndRebuild();
+    refreshActiveOverlays();
   });
   document.getElementById('scale-slider')?.addEventListener('change', () => {
     persistCurrentCalibration();
@@ -527,12 +741,22 @@ export function bindUI() {
     syncCalibrationSlidersUI();
     computeBaseAnchors();
     persistCurrentCalibration();
+    refreshActiveOverlays();
     showToast('รีเซ็ตเป็นค่าอัตโนมัติแล้ว');
   });
 
-  // Initialize sub-panels
+  // Initialize sub-panels & callbacks
+  initInfoCard({ showToast });
+  setOverlaySelectHandler((kind, data) => showOverlayInfoCard(kind, data));
+  setBookmarkChangedHandler(() => {
+    renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
+  });
+  setQuizStatsUpdatedHandler(() => {
+    renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
+  });
   initQuizUI({ showToast });
   initAtlasPanel({ onClosePanels: () => closeAllDrawers(), showToast });
   initLayerInspector({ showToast });
   initBackgroundStudioUI();
+  syncOverlayMenuUI();
 }

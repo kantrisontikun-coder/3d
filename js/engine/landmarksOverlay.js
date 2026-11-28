@@ -182,9 +182,10 @@ export function updateLandmarks2D() {
   }
 
   // Apply GPU translate3d transforms & leader lines
+  const rightMargin = w <= 560 ? 44 : 10;
   for (const item of visibleItems) {
-    const cx = THREE.MathUtils.clamp(item.x, item.w * 0.5 + 8, w - item.w * 0.5 - 8);
-    const cy = THREE.MathUtils.clamp(item.y, 68, h - 42);
+    const cx = THREE.MathUtils.clamp(item.x, item.w * 0.5 + 8, w - item.w * 0.5 - rightMargin);
+    const cy = THREE.MathUtils.clamp(item.y, 68, h - 46);
     const tx = (cx - item.w * 0.5).toFixed(1);
     const ty = (cy - item.h * 0.5).toFixed(1);
 

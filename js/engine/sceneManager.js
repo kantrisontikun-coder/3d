@@ -3,6 +3,33 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { state } from '../state.js';
 
+export const TEXTURE_KEYS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'emissiveMap',
+  'aoMap',
+  'alphaMap',
+  'bumpMap',
+  'displacementMap',
+  'lightMap',
+  'envMap',
+  'specularMap',
+  'specularIntensityMap',
+  'specularColorMap',
+  'clearcoatMap',
+  'clearcoatRoughnessMap',
+  'clearcoatNormalMap',
+  'sheenColorMap',
+  'sheenRoughnessMap',
+  'transmissionMap',
+  'thicknessMap',
+  'iridescenceMap',
+  'iridescenceThicknessMap',
+  'anisotropyMap',
+];
+
 export let scene = null;
 export let camera = null;
 export let renderer = null;
@@ -10,6 +37,7 @@ export let controls = null;
 export let rimLight = null;
 export let floorGroup = null;
 export let guideGroup = null;
+export let clinicalOverlayGroup = null;
 export let pinGroup = null;
 export let hintPinGroup = null;
 export let rippleRingMesh = null;
@@ -21,8 +49,8 @@ let hintPulseStartTime = 0;
 let activeModelGroup = null;
 let lastCamPos = new THREE.Vector3();
 let lastCamTarget = new THREE.Vector3();
+let lastOrbitEndTime = 0;
 
-// Smooth Camera Lerp state
 const camAnim = {
   active: false,
   startTime: 0,
@@ -33,12 +61,61 @@ const camAnim = {
   toTarget: new THREE.Vector3(),
 };
 
+export function disposeMaterialDeep(mat, disposedMats = null, disposedTex = null) {
+  if (!mat) return;
+  if (disposedMats) {
+    if (disposedMats.has(mat)) return;
+    disposedMats.add(mat);
+  }
+  for (const key of TEXTURE_KEYS) {
+    const tex = mat[key];
+    if (tex && typeof tex.dispose === 'function') {
+      if (!disposedTex || !disposedTex.has(tex)) {
+        disposedTex?.add(tex);
+        tex.dispose();
+      }
+    }
+  }
+  if (typeof mat.dispose === 'function') {
+    mat.dispose();
+  }
+}
+
+export function clearGroupDeep(group) {
+  if (!group) return;
+  const disposedGeos = new Set();
+  const disposedMats = new Set();
+  const disposedTex = new Set();
+
+  while (group.children.length > 0) {
+    const ch = group.children[0];
+    group.remove(ch);
+    ch.traverse((obj) => {
+      if (obj.isSkinnedMesh && obj.skeleton && typeof obj.skeleton.dispose === 'function') {
+        obj.skeleton.dispose();
+      }
+      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        disposedGeos.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        mats.forEach((m) => disposeMaterialDeep(m, disposedMats, disposedTex));
+      }
+    });
+  }
+}
+
 export function getActiveModelGroup() {
   return activeModelGroup;
 }
 
 export function setActiveModelGroup(grp) {
   activeModelGroup = grp;
+}
+
+export function getLastOrbitEndTime() {
+  return lastOrbitEndTime;
 }
 
 export function initScene(container) {
@@ -60,7 +137,9 @@ export function initScene(container) {
   container.appendChild(renderer.domElement);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const roomEnv = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(roomEnv, 0.04).texture;
+  roomEnv.dispose();
   pmrem.dispose();
 
   scene.add(new THREE.HemisphereLight(0xfafafa, 0x18181f, 0.92));
@@ -86,9 +165,20 @@ export function initScene(container) {
   controls.maxPolarAngle = Math.PI * 0.94;
   controls.update();
 
-  // Cancel camera tween if user grabs the canvas
+  const camStartPos = new THREE.Vector3();
+  const camStartTarget = new THREE.Vector3();
   controls.addEventListener('start', () => {
     camAnim.active = false;
+    camStartPos.copy(camera.position);
+    camStartTarget.copy(controls.target);
+  });
+  controls.addEventListener('end', () => {
+    if (
+      camera.position.distanceToSquared(camStartPos) > 1e-6 ||
+      controls.target.distanceToSquared(camStartTarget) > 1e-6
+    ) {
+      lastOrbitEndTime = performance.now();
+    }
   });
 
   floorGroup = new THREE.Group();
@@ -104,6 +194,10 @@ export function initScene(container) {
   guideGroup = new THREE.Group();
   guideGroup.visible = false;
   scene.add(guideGroup);
+
+  clinicalOverlayGroup = new THREE.Group();
+  clinicalOverlayGroup.visible = false;
+  scene.add(clinicalOverlayGroup);
 
   lastCamPos.copy(camera.position);
   lastCamTarget.copy(controls.target);
@@ -122,16 +216,12 @@ export function applyPerformanceMode(mode) {
   renderer.setPixelRatio(targetDpr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   state.landmarksDirty = true;
+  state.overlaysDirty = true;
 }
 
 export function updateFloorStage(style, primaryColor, secondaryColor) {
   if (!floorGroup) return;
-  while (floorGroup.children.length > 0) {
-    const ch = floorGroup.children[0];
-    ch.geometry?.dispose();
-    ch.material?.dispose();
-    floorGroup.remove(ch);
-  }
+  clearGroupDeep(floorGroup);
 
   if (style === 'minimal') {
     const discGeo = new THREE.CircleGeometry(0.42, 48);
@@ -169,7 +259,6 @@ export function updateFloorStage(style, primaryColor, secondaryColor) {
     return;
   }
 
-  // Default: Concentric Studio Rings
   const rings = [
     { r: 0.36, color: primaryColor, op: 0.44 },
     { r: 0.78, color: secondaryColor, op: 0.22 },
@@ -296,11 +385,9 @@ export function setCameraPreset(preset) {
       pos = new THREE.Vector3(0, 1.08, zMid - 2.38);
       break;
     case 'left':
-      // Character's anatomical left is +X
       pos = new THREE.Vector3(2.35, 1.08, zMid);
       break;
     case 'right':
-      // Character's anatomical right is -X
       pos = new THREE.Vector3(-2.35, 1.08, zMid);
       break;
     case 'head':
@@ -322,12 +409,12 @@ export function onResize() {
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
   state.landmarksDirty = true;
+  state.overlaysDirty = true;
 }
 
 export function stepScene(now) {
   if (camAnim.active) {
     const rawT = Math.min(1, (now - camAnim.startTime) / camAnim.duration);
-    // Cubic ease-out
     const t = 1 - Math.pow(1 - rawT, 3);
     camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, t);
     controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, t);
@@ -350,7 +437,6 @@ export function stepScene(now) {
     hintRippleMesh.material.opacity = (1.0 - p) * 0.90;
   }
 
-  // Track camera changes for landmarks dirty flag
   const camMoved =
     lastCamPos.distanceToSquared(camera.position) > 1e-7 ||
     lastCamTarget.distanceToSquared(controls.target) > 1e-7;
@@ -358,6 +444,7 @@ export function stepScene(now) {
     lastCamPos.copy(camera.position);
     lastCamTarget.copy(controls.target);
     state.landmarksDirty = true;
+    state.overlaysDirty = true;
   }
 
   renderer.render(scene, camera);

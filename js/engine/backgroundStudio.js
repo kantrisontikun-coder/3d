@@ -13,7 +13,40 @@ import {
   loadCustomBackground,
 } from '../storage/modelStore.js';
 
-export function applyBackgroundStudio({ persist = true } = {}) {
+let lastAppliedFloorKey = null;
+
+function downscaleImageFile(file, maxDim = 1920, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const scale = maxDim / Math.max(width, height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+      let out = canvas.toDataURL('image/webp', quality);
+      if (!out.startsWith('data:image/webp')) {
+        out = canvas.toDataURL('image/jpeg', quality);
+      }
+      resolve(out);
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
+export function applyBackgroundStudio({ persist = true, cssOnly = false } = {}) {
   const theme = DARK_THEMES[state.bgTheme] || DARK_THEMES.obsidian_crimson;
   const pattern = BG_PATTERNS[state.bgPattern] || BG_PATTERNS.dots;
 
@@ -58,16 +91,21 @@ export function applyBackgroundStudio({ persist = true } = {}) {
     }
   }
 
-  // Synchronize Three.js atmosphere (fog, rimLight, floor stage, surface marker)
-  if (scene?.fog) {
-    scene.fog.color.setHex(theme.fogColor);
+  if (!cssOnly) {
+    if (scene?.fog) {
+      scene.fog.color.setHex(theme.fogColor);
+    }
+    if (rimLight) {
+      rimLight.color.setHex(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
+    }
+    const floorAccent = state.bgSyncLights ? theme.floorPrimary : 0xf43f5e;
+    const floorKey = `${state.bgFloorStyle}:${floorAccent}:${theme.floorSecondary}`;
+    if (floorKey !== lastAppliedFloorKey) {
+      lastAppliedFloorKey = floorKey;
+      updateFloorStage(state.bgFloorStyle, floorAccent, theme.floorSecondary);
+    }
+    setProbeMarkerColor(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
   }
-  if (rimLight) {
-    rimLight.color.setHex(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
-  }
-  const floorAccent = state.bgSyncLights ? theme.floorPrimary : 0xf43f5e;
-  updateFloorStage(state.bgFloorStyle, floorAccent, theme.floorSecondary);
-  setProbeMarkerColor(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
 
   if (persist) {
     saveUserPrefs({
@@ -88,27 +126,21 @@ export async function restoreCustomWallpaper() {
   if (rec?.dataUrl) {
     state.bgCustomImageDataUrl = rec.dataUrl;
     state.bgCustomImageName = rec.name || 'Custom Dark BG';
-    applyBackgroundStudio({ persist: false });
+    applyBackgroundStudio({ persist: false, cssOnly: true });
   }
 }
 
 export async function setCustomWallpaperFile(file) {
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result);
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-
+  const dataUrl = await downscaleImageFile(file, 1920, 0.82);
   await saveCustomBackground(dataUrl, file.name);
   state.bgCustomImageDataUrl = dataUrl;
   state.bgCustomImageName = file.name;
-  applyBackgroundStudio({ persist: true });
+  applyBackgroundStudio({ persist: true, cssOnly: true });
 }
 
 export async function removeCustomWallpaper() {
   await clearCustomBackground();
   state.bgCustomImageDataUrl = null;
   state.bgCustomImageName = null;
-  applyBackgroundStudio({ persist: true });
+  applyBackgroundStudio({ persist: true, cssOnly: true });
 }

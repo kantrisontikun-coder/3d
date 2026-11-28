@@ -11,10 +11,34 @@ import { getTorsoMetricsAtY } from './silhouetteProfiler.js';
 import { buildSurfaceLandmarks } from './landmarksOverlay.js';
 import { saveModelCalibration } from '../storage/modelStore.js';
 
+let onCalibrationChangedCb = null;
+
+export function setOnCalibrationChanged(fn) {
+  onCalibrationChangedCb = fn;
+}
+
+/**
+ * Automatically chooses 'anime' vs 'realistic' baseline proportions for brand-new models
+ * based on measured leg/head ratios when no saved calibration exists.
+ */
+export function detectAutoPreset(joints, sil) {
+  const avgY = (a, b) => (a && b) ? (a.y + b.y) * 0.5 : null;
+  const thighY = avgY(joints.thighL, joints.thighR);
+  const pubisEst = thighY !== null
+    ? thighY + 0.008
+    : (joints.pelvis ? joints.pelvis.y - 0.045 : (sil?.detectedCrotchY ? sil.detectedCrotchY + 0.042 : null));
+  const neckEst = joints.neck?.y ?? (sil?.detectedNeckY ? sil.detectedNeckY - 0.025 : null);
+
+  if (pubisEst !== null && pubisEst >= 0.896) return 'anime';
+  if (neckEst !== null && (1.75 - neckEst) >= 0.322) return 'anime';
+  if (pubisEst !== null && pubisEst < 0.888) return 'realistic';
+  return state.presetKey || 'anime';
+}
+
 /**
  * Multi-Signal Anatomical Plane Solver:
  * Priority 1: Manual Calibration (2-Tap or 4-Tap)
- * Priority 2: Validated Skeleton Bones (clavicle/neck/chest/spine/pelvis/thigh) + Silhouette Slices
+ * Priority 2: Validated Skeleton Bones + Topology Graph + Silhouette Slices
  * Priority 3: Unrigged Silhouette Auto-Fit + Proportion Preset
  */
 export function computeBaseAnchors() {
@@ -32,7 +56,6 @@ export function computeBaseAnchors() {
   let torsoHalfWidth = preset.torsoHalfWidth;
   let zTorsoMid = state.zTorsoMid;
 
-  // Optional piecewise anchor fractions
   let xiphoidOverride = null;
   let umbilicusOverride = null;
   let subcostalOverride = null;
@@ -40,7 +63,6 @@ export function computeBaseAnchors() {
 
   const mp = state.manualPoints;
   if (state.hasManualCalib && mp.neckY !== null && mp.pubisY !== null) {
-    // Priority 1: Manual Calibration (generous anatomical clamp so user controls fit any body!)
     yNeckBase = THREE.MathUtils.clamp(mp.neckY, 1.15, 1.60);
     yPubis = THREE.MathUtils.clamp(mp.pubisY, 0.65, yNeckBase - 0.30);
     yCrotch = yPubis - 0.04;
@@ -53,7 +75,6 @@ export function computeBaseAnchors() {
       state.calibBadgeText = 'Manual 2-Tap ✓';
     }
   } else {
-    // Priority 2 & 3: Skeleton + Cross-Sectional Silhouette Fitting
     let usedSkelTorso = false;
 
     const clavY = avgY(j.clavicleL, j.clavicleR);
@@ -91,7 +112,6 @@ export function computeBaseAnchors() {
     const nominalSubcostal = yNeckBase - planes.subcostal * span;
     const nominalUmbilicus = yNeckBase - planes.umbilicus * span;
 
-    // Refine Xiphoid & Subcostal using chest/spine bones + measured narrowest waist
     let xiphoidShift = 0;
     if (j.chest) {
       const chestFrac = (yNeckBase - j.chest.y) / span;
@@ -110,7 +130,8 @@ export function computeBaseAnchors() {
     }
 
     if (state.validatedBoneCount >= 6 && usedSkelTorso) {
-      state.calibBadgeText = `Skeleton + Mesh Fit (${state.validatedBoneCount} ข้อต่อ)`;
+      const prefix = state.rigTopology?.usedTopology ? 'Topology' : 'Skeleton';
+      state.calibBadgeText = `${prefix} + Mesh Fit (${state.validatedBoneCount} ข้อต่อ)`;
     } else if (sil && sil.validCount >= 8 && (sil.detectedNeckY || sil.detectedCrotchY)) {
       state.calibBadgeText = `${preset.label} • Auto Silhouette`;
     } else {
@@ -225,6 +246,7 @@ export function applyOffsetsAndRebuild() {
 
   rebuildVisualGuides();
   buildSurfaceLandmarks();
+  if (onCalibrationChangedCb) onCalibrationChangedCb();
 }
 
 export function persistCurrentCalibration() {

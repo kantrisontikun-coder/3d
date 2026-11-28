@@ -1,0 +1,31 @@
+{
+  "name": "Surface Anatomy Probe 3D",
+  "short_name": "Anatomy 3D",
+  "description": "เว็บแอปสำรวจกายวิภาคพื้นผิว 55 โซน พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes ควิซเคสผู้ป่วย และ Export Anki",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#09090d",
+  "theme_color": "#09090d",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

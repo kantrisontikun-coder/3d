@@ -4,7 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Surface Anatomy Probe 3D — ระบบสำรวจกายวิภาคพื้นผิว 55 โซน</title>
-  <meta name="description" content="เว็บแอปสำรวจกายวิภาคพื้นผิว 3D แบบอินเทอร์แอกทีฟ 55 โซน รองรับโมเดล GLB/GLTF/VRM พร้อมระบบปรับเทียบโครงกระดูกและพื้นหลังโทนมืด 60fps" />
+  <meta name="description" content="เว็บแอปสำรวจกายวิภาคพื้นผิว 3D แบบอินเทอร์แอกทีฟ 55 โซน รองรับโมเดล GLB/GLTF/VRM พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes และพื้นหลังโทนมืด 60fps" />
+  <meta name="theme-color" content="#09090d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Anatomy 3D" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
 
   <!-- Google Fonts: Prompt (Thai) + Inter (Medical English) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -39,6 +48,10 @@
   <svg id="landmarks-lines" class="hidden" aria-hidden="true"></svg>
   <div id="landmarks-layer" class="hidden"></div>
 
+  <!-- 2D Projected Clinical Overlays (Exam / Referred / Dermatomes) -->
+  <svg id="overlay-lines" class="hidden" aria-hidden="true"></svg>
+  <div id="overlay-pins-layer" class="hidden"></div>
+
   <!-- Hidden File Inputs -->
   <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
   <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
@@ -61,12 +74,12 @@
         <span>โปร่งชุด</span>
       </button>
 
-      <button id="btn-landmarks" type="button" class="top-btn">
+      <button id="btn-overlays" type="button" class="top-btn">
         <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="3" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3m10-10h-3M5 12H2" />
         </svg>
-        <span>จุดอ้างอิง</span>
+        <span>แผนที่ 3D</span>
       </button>
 
       <button id="btn-atlas" type="button" class="top-btn">
@@ -84,6 +97,64 @@
       </button>
     </nav>
   </header>
+
+  <!-- Floating Clinical Overlays Menu -->
+  <section id="overlay-menu-panel" class="glass-surface custom-scroll hidden" aria-label="เมนูแผนที่ 3D">
+    <div class="drawer-header" style="padding-bottom:6px">
+      <div>
+        <div class="drawer-kicker">Clinical 3D Maps</div>
+        <div class="drawer-title">เลือกชั้นข้อมูลบนตัว 3D</div>
+      </div>
+      <button id="btn-overlay-menu-close" type="button" class="icon-close-btn" aria-label="ปิดเมนูแผนที่">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="overlay-mode-grid">
+      <button type="button" class="seg-btn is-active" data-overlay-mode="none">ปิดแผนที่</button>
+      <button type="button" class="seg-btn" data-overlay-mode="landmarks">จุดอ้างอิง (16)</button>
+      <button type="button" class="seg-btn" data-overlay-mode="exam">ตรวจร่างกาย (15)</button>
+      <button type="button" class="seg-btn" data-overlay-mode="referred">ปวดร้าว (6 ระบบ)</button>
+      <button type="button" class="seg-btn" data-overlay-mode="dermatomes" style="grid-column:1 / -1">แนวไขสันหลัง Dermatomes (C4–S1)</button>
+    </div>
+
+    <div id="exam-filter-bar" class="hidden">
+      <div class="section-label"><span>กรองจุดตรวจร่างกาย</span></div>
+      <div class="overlay-chip-row">
+        <button type="button" class="overlay-chip is-active" data-exam-filter="all">ทั้งหมด (15)</button>
+        <button type="button" class="overlay-chip" data-exam-filter="heart">ฟังหัวใจ (5)</button>
+        <button type="button" class="overlay-chip" data-exam-filter="pulse">ชีพจร (6)</button>
+        <button type="button" class="overlay-chip" data-exam-filter="tender">จุดกด/เคาะ (4)</button>
+      </div>
+    </div>
+
+    <div id="referred-organ-bar" class="hidden">
+      <div class="section-label"><span>เลือกอวัยวะที่ปวดร้าว</span></div>
+      <div class="overlay-chip-row">
+        <button type="button" class="overlay-chip is-active" data-referred-organ="heart">หัวใจ</button>
+        <button type="button" class="overlay-chip" data-referred-organ="gallbladder">ถุงน้ำดี</button>
+        <button type="button" class="overlay-chip" data-referred-organ="pancreas">ตับอ่อน</button>
+        <button type="button" class="overlay-chip" data-referred-organ="spleen">ม้าม</button>
+        <button type="button" class="overlay-chip" data-referred-organ="kidney">ไต/ท่อไต</button>
+        <button type="button" class="overlay-chip" data-referred-organ="appendix">ไส้ติ่ง</button>
+      </div>
+    </div>
+
+    <div id="dermatome-filter-bar" class="hidden">
+      <div class="section-label"><span>เน้นระดับไขสันหลัง</span></div>
+      <div class="overlay-chip-row">
+        <button type="button" class="overlay-chip is-active" data-dermatome="all">ทุกเส้น</button>
+        <button type="button" class="overlay-chip" data-dermatome="C4">C4</button>
+        <button type="button" class="overlay-chip" data-dermatome="T4">T4</button>
+        <button type="button" class="overlay-chip" data-dermatome="T10">T10</button>
+        <button type="button" class="overlay-chip" data-dermatome="L1">L1</button>
+        <button type="button" class="overlay-chip" data-dermatome="L4">L4</button>
+        <button type="button" class="overlay-chip" data-dermatome="S1">S1</button>
+      </div>
+    </div>
+  </section>
 
   <!-- Manual Calibration Banner (2-Tap / 4-Tap) -->
   <div id="calib-banner" class="floating-banner hidden">
@@ -110,6 +181,11 @@
         </div>
       </div>
 
+      <div id="quiz-type-bar" class="quiz-type-bar">
+        <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">ทายจุดตรง</button>
+        <button type="button" class="quiz-type-btn" data-quiz-type="vignette">เคสผู้ป่วย</button>
+        <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดผิด</button>
+      </div>
       <div id="quiz-cat-bar" class="quiz-cats"></div>
       <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
 
@@ -141,6 +217,14 @@
     <input id="atlas-search" type="search" class="atlas-search" placeholder="ค้นหา เช่น ไส้ติ่ง, หัวใจ, PMI, L4, Sciatic, ไต..." />
     <div id="atlas-cats" class="atlas-cats"></div>
     <div id="atlas-list" class="atlas-list custom-scroll"></div>
+    <div id="anki-export-bar" class="anki-export-bar">
+      <select id="anki-scope-select" class="anki-select" aria-label="ขอบเขตการส่งออก Anki">
+        <option value="bookmarked">★ เฉพาะที่คั่นไว้</option>
+        <option value="weak">! เฉพาะจุดผิดบ่อย</option>
+        <option value="all">ทั้งหมด (55 โซน)</option>
+      </select>
+      <button id="btn-anki-export" type="button" class="anki-btn">Export Anki (.txt)</button>
+    </div>
   </section>
 
   <!-- Quick Camera Views Strip -->
@@ -162,6 +246,7 @@
         </div>
       </div>
       <div id="saved-models-list" class="saved-models-list custom-scroll"></div>
+      <div id="storage-usage-text" class="storage-meter">กำลังตรวจสอบพื้นที่แคช...</div>
       <div class="calib-btn-grid">
         <button id="btn-saved-upload" type="button" class="action-btn is-accent">+ เพิ่มไฟล์ .glb</button>
         <button id="btn-saved-demo" type="button" class="action-btn is-subtle">หุ่นตัวอย่าง</button>
@@ -355,11 +440,14 @@
             <h2 id="card-title-th" class="info-title-th">ลิ้นปี่</h2>
             <p id="card-title-en" class="info-title-en">Epigastric Region</p>
           </div>
-          <button id="btn-close-card" type="button" class="icon-close-btn" aria-label="ปิด">
-            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+          <div class="info-head-actions">
+            <button id="btn-bookmark-zone" type="button" class="bookmark-btn" title="คั่นหน้าโซนนี้ (Bookmark)" aria-label="คั่นหน้าโซนนี้">☆</button>
+            <button id="btn-close-card" type="button" class="icon-close-btn" aria-label="ปิด">
+              <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -384,6 +472,27 @@
     </div>
   </section>
 
+  <!-- Clinical Overlay Detail Card (Exam / Referred / Dermatome) -->
+  <section id="overlay-info-card" class="glass-surface hidden" aria-label="รายละเอียดแผนที่คลินิก">
+    <div class="overlay-card-head">
+      <div style="min-width:0">
+        <div id="overlay-card-kicker" class="drawer-kicker">Clinical Map</div>
+        <h2 id="overlay-card-title" class="overlay-card-title">-</h2>
+      </div>
+      <button id="btn-close-overlay-card" type="button" class="icon-close-btn" aria-label="ปิด">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+    <div id="overlay-card-meta" class="overlay-card-meta">-</div>
+    <div id="overlay-card-body" class="overlay-card-body custom-scroll">-</div>
+    <div id="overlay-card-pearl-wrap" class="pearl-box">
+      <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
+      <div><strong id="overlay-card-pearl-label" style="color:var(--accent-text)">Clinical Pearl: </strong><span id="overlay-card-pearl">-</span></div>
+    </div>
+  </section>
+
   <!-- Initial Welcome Overlay -->
   <div id="welcome-overlay" class="welcome-overlay">
     <div class="welcome-card glass-surface">
@@ -395,7 +504,7 @@
       </div>
       <h1>Surface Anatomy Probe 3D</h1>
       <p class="welcome-desc">
-        สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> บนโมเดล 3D ทุกตัว พร้อมระบบ Skin-Weight + Silhouette Fit ที่แม่นยำ โหมดปรับจุด 2/4 คลิก และพื้นหลังโทนมืดลื่นไหล 60fps
+        สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes ควิซเคสผู้ป่วย และ Export Anki บนโมเดล 3D ทุกตัว 60fps
       </p>
       <div class="welcome-actions">
         <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์โมเดล (.glb / .gltf)</button>

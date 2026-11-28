@@ -20,7 +20,10 @@ function getWorldTriangleVertices(obj, face, vA, vB, vC) {
   vC.applyMatrix4(obj.matrixWorld);
 }
 
-export function computeTrueSkinnedNormal(hit, cameraPos) {
+/**
+ * Computes raw outward triangle normal accounting for negative-determinant (mirrored) matrices.
+ */
+function computeRawOutwardNormal(hit) {
   const obj = hit.object;
   const face = hit.face;
   if (face && obj.geometry?.attributes?.position) {
@@ -31,24 +34,29 @@ export function computeTrueSkinnedNormal(hit, cameraPos) {
 
     const n = vB.sub(vA).cross(vC.sub(vA));
     if (n.lengthSq() > 1e-12) {
-      n.normalize();
-      const toCam = cameraPos.clone().sub(hit.point).normalize();
-      if (n.dot(toCam) < 0) n.negate();
-      return n;
+      if (obj.matrixWorld.determinant() < 0) n.negate();
+      return n.normalize();
     }
   }
-  const fallback = face
-    ? face.normal.clone().transformDirection(obj.matrixWorld).normalize()
-    : cameraPos.clone().sub(hit.point).normalize();
-  const toCam = cameraPos.clone().sub(hit.point).normalize();
-  if (fallback.dot(toCam) < 0) fallback.negate();
-  return fallback;
+  if (face?.normal) {
+    const n = face.normal.clone().transformDirection(obj.matrixWorld);
+    if (obj.matrixWorld.determinant() < 0) n.negate();
+    if (n.lengthSq() > 1e-12) return n.normalize();
+  }
+  return null;
 }
 
-/**
- * Samples barycentric-interpolated skin weights at the exact hit triangle
- * to identify whether the tapped triangle belongs to head, neck, torso, arm, or leg.
- */
+export function computeTrueSkinnedNormal(hit, cameraPos) {
+  const raw = computeRawOutwardNormal(hit);
+  const toCam = cameraPos.clone().sub(hit.point).normalize();
+  if (raw) {
+    const display = raw.clone();
+    if (display.dot(toCam) < 0) display.negate();
+    return display;
+  }
+  return toCam;
+}
+
 export function sampleHitBoneGroup(hit) {
   const obj = hit?.object;
   const face = hit?.face;
@@ -116,32 +124,31 @@ export function sampleHitBoneGroup(hit) {
   };
 }
 
+function makePickResult(hit, depthBadge) {
+  const rawNormal = computeRawOutwardNormal(hit);
+  const toCam = camera.position.clone().sub(hit.point).normalize();
+  const displayNormal = rawNormal ? rawNormal.clone() : toCam.clone();
+  if (displayNormal.dot(toCam) < 0) displayNormal.negate();
+
+  return {
+    hit,
+    normal: displayNormal,
+    anatomicalNormal: rawNormal || displayNormal,
+    boneInfo: sampleHitBoneGroup(hit),
+    depthBadge,
+  };
+}
+
 /**
- * Non-Piercing Smart Raycast:
- * - When X-Ray Clothes mode is active and visible non-outer meshes exist, picks skin directly.
- * - Otherwise picks frontmost hit, or inner skin within 5.5 cm behind outer clothes if truly camera-facing.
+ * Single-Pass Non-Piercing Smart Raycast:
+ * - Prevents hollow/open-back clothes from piercing through empty space to hit the inner back wall,
+ *   even when X-Ray Clothes mode is enabled!
+ * - Compensates negative-determinant mirrored transforms when verifying camera-facing outward normals.
  */
 export function performSmartRaycast(ndc) {
   raycaster.setFromCamera(ndc, camera);
   const visibleAll = state.allMeshes.filter((m) => m.visible);
   if (visibleAll.length === 0) return null;
-
-  // If X-Ray clothes is ON, allow tapping directly through translucent clothes onto inner body
-  if (state.xrayClothes && state.innerMeshes.length > 0) {
-    const visibleInner = state.innerMeshes.filter((m) => m.visible);
-    if (visibleInner.length > 0) {
-      const innerHits = raycaster.intersectObjects(visibleInner, false);
-      if (innerHits.length > 0) {
-        const hit = innerHits[0];
-        return {
-          hit,
-          normal: computeTrueSkinnedNormal(hit, camera.position),
-          boneInfo: sampleHitBoneGroup(hit),
-          depthBadge: 'ทะลุชุดลงผิวตัว',
-        };
-      }
-    }
-  }
 
   const allHits = raycaster.intersectObjects(visibleAll, false);
   if (allHits.length === 0) return null;
@@ -151,53 +158,28 @@ export function performSmartRaycast(ndc) {
   const frontIsInner = state.innerMeshes.includes(frontHit.object);
 
   if (frontIsInner) {
-    return {
-      hit: frontHit,
-      normal: computeTrueSkinnedNormal(frontHit, camera.position),
-      boneInfo: sampleHitBoneGroup(frontHit),
-      depthBadge: 'ผิวหนังโดยตรง',
-    };
+    return makePickResult(frontHit, 'ผิวหนังโดยตรง');
   }
 
-  // Probe inner surface strictly within 5.5 cm behind outer clothing/hair
-  const visibleInner = state.innerMeshes.filter((m) => m.visible);
-  if (visibleInner.length > 0) {
-    const innerHits = raycaster.intersectObjects(visibleInner, false);
-    for (const cand of innerHits) {
+  // Probe inner skin behind frontmost clothing within strict ceiling (6.0cm in X-Ray, 5.5cm normal)
+  const maxDepthDelta = state.xrayClothes ? 0.060 : 0.055;
+  if (state.innerMeshes.length > 0) {
+    for (let i = 1; i < allHits.length; i++) {
+      const cand = allHits[i];
       const delta = cand.distance - dFront;
-      if (delta < -0.001) continue;
-      if (delta > 0.055) break;
+      if (delta > maxDepthDelta) break;
+      if (!state.innerMeshes.includes(cand.object)) continue;
 
-      const obj = cand.object;
-      const face = cand.face;
+      const rawN = computeRawOutwardNormal(cand);
       const toCam = camera.position.clone().sub(cand.point).normalize();
-      let rawDot = 1;
-      if (face && obj.geometry?.attributes?.position) {
-        const vA = new THREE.Vector3();
-        const vB = new THREE.Vector3();
-        const vC = new THREE.Vector3();
-        getWorldTriangleVertices(obj, face, vA, vB, vC);
-        const rawN = vB.sub(vA).cross(vC.sub(vA));
-        if (rawN.lengthSq() > 1e-12) {
-          rawDot = rawN.normalize().dot(toCam);
-        }
-      }
+      const rawDot = rawN ? rawN.dot(toCam) : 1;
 
       if (rawDot > 0.12) {
-        return {
-          hit: cand,
-          normal: computeTrueSkinnedNormal(cand, camera.position),
-          boneInfo: sampleHitBoneGroup(cand),
-          depthBadge: 'ทะลุชุดลงผิวตัว',
-        };
+        return makePickResult(cand, 'ทะลุชุดลงผิวตัว');
       }
     }
   }
 
-  return {
-    hit: frontHit,
-    normal: computeTrueSkinnedNormal(frontHit, camera.position),
-    boneInfo: sampleHitBoneGroup(frontHit),
-    depthBadge: 'พื้นผิวตรงจุด',
-  };
+  // Fallback: stay safely on the frontmost visible surface (never pierce to rear inner wall!)
+  return makePickResult(frontHit, 'พื้นผิวตรงจุด');
 }
