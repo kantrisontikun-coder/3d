@@ -26,6 +26,10 @@ import {
   loadDemoMannequin,
 } from '../engine/modelLoader.js';
 import {
+  exportCurrentModelToGLB,
+  isCurrentModelPMX,
+} from '../engine/glbExporter.js';
+import {
   computeBaseAnchors,
   applyOffsetsAndRebuild,
   persistCurrentCalibration,
@@ -268,7 +272,15 @@ export function syncCalibrationSlidersUI() {
   updatePresetButtons();
 }
 
+export function syncExportGlbButton() {
+  const btn = document.getElementById('btn-export-glb');
+  if (!btn) return;
+  const show = isCurrentModelPMX();
+  btn.classList.toggle('hidden', !show);
+}
+
 export async function refreshSavedModelsUI() {
+  syncExportGlbButton();
   const panelList = document.getElementById('saved-models-list');
   const countEl = document.getElementById('saved-models-count');
   const usageEl = document.getElementById('storage-usage-text');
@@ -763,7 +775,31 @@ export function bindUI() {
 
   // Saved Models Drawer (Offline Cache)
   document.getElementById('btn-saved-models')?.addEventListener('click', () => {
+    syncExportGlbButton();
     toggleDrawer('saved-models-panel');
+  });
+
+  // Temporary Export PMX -> .glb button inside "ในเครื่อง" drawer
+  let isExportingGlb = false;
+  document.getElementById('btn-export-glb')?.addEventListener('click', async () => {
+    if (isExportingGlb || !isCurrentModelPMX()) return;
+    const btn = document.getElementById('btn-export-glb');
+    const labelEl = document.getElementById('btn-export-glb-label');
+    isExportingGlb = true;
+    if (btn) btn.disabled = true;
+    if (labelEl) labelEl.textContent = 'กำลังแปลง .glb...';
+    showToast('กำลังแปลงโมเดลเป็นไฟล์ .glb กรุณารอสักครู่...');
+
+    // Yield one frame so the button loading label paints before heavy GLTFExporter serialization
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
+    try {
+      await exportCurrentModelToGLB({ showToast });
+    } finally {
+      isExportingGlb = false;
+      if (btn) btn.disabled = false;
+      if (labelEl) labelEl.textContent = 'แปลง .glb';
+      syncExportGlbButton();
+    }
   });
 
   // Online Character Catalog Drawer

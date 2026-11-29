@@ -49,6 +49,7 @@ export const state = {
   currentModelName: null,
   currentCalibKey: null,
   currentModelSource: 'demo', // 'demo' | 'local' | 'indexeddb' | 'online'
+  currentModelFormat: 'demo', // 'demo' | 'glb' | 'pmx' | 'pmd'
   currentModelIsDemo: false,
   lightingProfile: 'pbr_glb', // 'pbr_glb' | 'anime_mmd'
   modelBounds: {

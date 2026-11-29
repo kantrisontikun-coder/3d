@@ -171,6 +171,7 @@ export function clearActiveModel() {
   state.manualPoints = { neckY: null, xiphoidY: null, umbilicusY: null, pubisY: null };
   state.currentModelName = null;
   state.currentCalibKey = null;
+  state.currentModelFormat = 'demo';
   state.currentModelIsDemo = false;
   state.calibBadgeText = 'Loading...';
 
@@ -589,6 +590,7 @@ async function finalizeLoadedModel(
   state.currentModelName = modelName;
   state.currentCalibKey = calibKey || modelName;
   state.currentModelSource = isDemo ? 'demo' : sourceType;
+  state.currentModelFormat = isDemo ? 'demo' : (lightingProfile === 'anime_mmd' ? 'pmx' : 'glb');
   state.currentModelIsDemo = isDemo;
 
   registerMeshes(pivotGroup);
