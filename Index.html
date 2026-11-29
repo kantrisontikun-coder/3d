@@ -506,6 +506,12 @@
             <p id="card-title-en" class="info-title-en">Epigastric Region</p>
           </div>
           <div class="info-head-actions">
+            <button id="btn-snapshot-card" type="button" class="snapshot-btn" title="แคปการ์ดทบทวน (.png)" aria-label="แคปการ์ด">
+              <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <circle cx="12" cy="13" r="3.2" />
+              </svg>
+            </button>
             <button id="btn-bookmark-zone" type="button" class="bookmark-btn" title="คั่นหน้าโซนนี้ (Bookmark)" aria-label="คั่นหน้าโซนนี้">☆</button>
             <button id="btn-close-card" type="button" class="icon-close-btn" aria-label="ปิด">
               <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -513,6 +519,10 @@
               </svg>
             </button>
           </div>
+        </div>
+        <div id="snapshot-options-bar" class="snapshot-options-bar hidden">
+          <button id="btn-snap-normal" type="button" class="snap-action-btn">แคปการ์ดปกติ (.png)</button>
+          <button id="btn-snap-occlusion" type="button" class="snap-action-btn is-occlusion">โหมดปิดเฉลย (Occlusion)</button>
         </div>
       </div>
 

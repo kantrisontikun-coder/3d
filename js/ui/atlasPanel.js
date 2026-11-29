@@ -7,7 +7,7 @@ import {
   smoothCameraTo,
 } from '../engine/sceneManager.js';
 import { setZoneBookmark } from '../storage/modelStore.js';
-import { downloadAnkiDeck } from '../storage/ankiExport.js';
+import { exportAnkiDeckFile } from '../features/ankiExport.js';
 import { showInfoCard } from './infoCard.js';
 import {
   deepSearchAnatomyZones,
@@ -61,7 +61,7 @@ export function initAtlasPanel({ onClosePanels, showToast }) {
   document.getElementById('btn-anki-export')?.addEventListener('click', () => {
     const scopeEl = document.getElementById('anki-scope-select');
     const scope = scopeEl ? scopeEl.value : 'bookmarked';
-    const res = downloadAnkiDeck(scope);
+    const res = exportAnkiDeckFile(scope);
     if (!res.ok) {
       if (scope === 'bookmarked') showToast('ยังไม่มีโซนที่กดคั่นหน้า ★ ไว้');
       else if (scope === 'weak') showToast('ยังไม่มีประวัติจุดที่ตอบผิด');
