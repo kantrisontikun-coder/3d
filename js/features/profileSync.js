@@ -11,6 +11,11 @@ import {
   loadUserPrefs,
   saveUserPrefs,
 } from '../storage/modelStore.js';
+import {
+  getAllPinOverrides,
+  saveModelPinOverrides,
+  sanitizeModelPinOverridesMap,
+} from './pinOverrides.js';
 
 export const PROFILE_SCHEMA_VERSION = 1;
 const USER_NOTES_KEY = 'AnatomyProbeUserNotes_v1';
@@ -184,6 +189,7 @@ function sanitizeUserNotes(raw) {
 export function buildProfileExportPayload({
   calibrations = {},
   layerOverrides = {},
+  pinOverrides = {},
   favorites = [],
   preferences = {},
   quizStats = {},
@@ -196,6 +202,7 @@ export function buildProfileExportPayload({
     exportedAt,
     calibrations,
     layerOverrides,
+    pinOverrides,
     favorites: Array.from(new Set(favorites.filter((z) => isSafeKey(z)))),
     preferences: sanitizePreferences(preferences),
     quizStats: sanitizeQuizStats(quizStats),
@@ -253,6 +260,26 @@ export function validateProfilePayload(raw) {
     }
   }
 
+  const pinOverrides = {};
+  if (raw.pinOverrides !== undefined) {
+    if (!isPlainObject(raw.pinOverrides)) {
+      return { ok: false, error: 'ฟิลด์ pinOverrides ไม่ถูกต้อง' };
+    }
+    for (const [modelKey, entry] of Object.entries(raw.pinOverrides)) {
+      if (!isSafeKey(modelKey)) continue;
+      const cleanPins = sanitizeModelPinOverridesMap(entry);
+      if (Object.keys(cleanPins).length > 0) {
+        pinOverrides[modelKey] = {
+          pins: cleanPins,
+          updatedAt:
+            typeof entry?.updatedAt === 'number' && Number.isFinite(entry.updatedAt) && entry.updatedAt > 0
+              ? Math.floor(entry.updatedAt)
+              : Date.now(),
+        };
+      }
+    }
+  }
+
   const favorites = [];
   if (raw.favorites !== undefined) {
     if (!Array.isArray(raw.favorites)) {
@@ -290,6 +317,7 @@ export function validateProfilePayload(raw) {
       exportedAt: raw.exportedAt || null,
       calibrations,
       layerOverrides,
+      pinOverrides,
       favorites,
       preferences,
       quizStats,
@@ -305,6 +333,7 @@ export function validateProfilePayload(raw) {
 export function mergeProfileData(existing = {}, incoming = {}) {
   const curCalibs = isPlainObject(existing.calibrations) ? existing.calibrations : {};
   const curLayers = isPlainObject(existing.layerOverrides) ? existing.layerOverrides : {};
+  const curPins = isPlainObject(existing.pinOverrides) ? existing.pinOverrides : {};
   const curFavs = Array.isArray(existing.favorites) ? existing.favorites : [];
   const curPrefs = isPlainObject(existing.preferences) ? existing.preferences : {};
   const curStats = isPlainObject(existing.quizStats) ? existing.quizStats : {};
@@ -312,6 +341,7 @@ export function mergeProfileData(existing = {}, incoming = {}) {
 
   const inCalibs = isPlainObject(incoming.calibrations) ? incoming.calibrations : {};
   const inLayers = isPlainObject(incoming.layerOverrides) ? incoming.layerOverrides : {};
+  const inPins = isPlainObject(incoming.pinOverrides) ? incoming.pinOverrides : {};
   const inFavs = Array.isArray(incoming.favorites) ? incoming.favorites : [];
   const inPrefs = isPlainObject(incoming.preferences) ? incoming.preferences : {};
   const inStats = isPlainObject(incoming.quizStats) ? incoming.quizStats : {};
@@ -341,6 +371,24 @@ export function mergeProfileData(existing = {}, incoming = {}) {
       updatedAt: Math.max(mergedLayerOverrides[k]?.updatedAt || 0, v?.updatedAt || Date.now()),
     };
     importedLayerKeys.push(k);
+  }
+
+  // 2b. Merge Direct Pin Overrides per character (non-destructive per-zone merge)
+  const mergedPinOverrides = {};
+  for (const [k, v] of Object.entries(curPins)) {
+    mergedPinOverrides[k] = {
+      pins: { ...(v?.pins || {}) },
+      updatedAt: v?.updatedAt || Date.now(),
+    };
+  }
+  const importedPinKeys = [];
+  for (const [k, v] of Object.entries(inPins)) {
+    const prevPins = mergedPinOverrides[k]?.pins || {};
+    mergedPinOverrides[k] = {
+      pins: { ...prevPins, ...(v?.pins || {}) },
+      updatedAt: Math.max(mergedPinOverrides[k]?.updatedAt || 0, v?.updatedAt || Date.now()),
+    };
+    importedPinKeys.push(k);
   }
 
   // 3. Union Favorites
@@ -384,12 +432,13 @@ export function mergeProfileData(existing = {}, incoming = {}) {
   const mergedUserNotes = { ...curNotes, ...inNotes };
   const importedNotesCount = Object.keys(inNotes).length;
 
-  const uniqueProfileKeys = new Set([...importedCalibKeys, ...importedLayerKeys]);
+  const uniqueProfileKeys = new Set([...importedCalibKeys, ...importedLayerKeys, ...importedPinKeys]);
 
   return {
     merged: {
       calibrations: mergedCalibrations,
       layerOverrides: mergedLayerOverrides,
+      pinOverrides: mergedPinOverrides,
       favorites: mergedFavorites,
       preferences: mergedPreferences,
       quizStats: mergedQuizStats,
@@ -399,6 +448,7 @@ export function mergeProfileData(existing = {}, incoming = {}) {
       profileCount: uniqueProfileKeys.size,
       calibrationCount: importedCalibKeys.length,
       layerProfileCount: importedLayerKeys.length,
+      pinOverrideModelCount: importedPinKeys.length,
       favoritesImported: inFavs.length,
       favoritesAdded: newFavCount,
       hasPreferences: Object.keys(inPrefs).length > 0,
@@ -427,9 +477,10 @@ function saveStoredUserNotes(notesObj) {
 }
 
 async function readCurrentDeviceSnapshot() {
-  const [calibList, layerList, bookmarksSet, statsMap] = await Promise.all([
+  const [calibList, layerList, pinOverrides, bookmarksSet, statsMap] = await Promise.all([
     getAllCalibrations(),
     getAllLayerOverrides(),
+    getAllPinOverrides(),
     getAllBookmarks(),
     getAllStudyStats(),
   ]);
@@ -483,6 +534,7 @@ async function readCurrentDeviceSnapshot() {
   return {
     calibrations,
     layerOverrides,
+    pinOverrides,
     favorites,
     preferences,
     quizStats,
@@ -517,6 +569,7 @@ export async function exportSettingsProfile() {
   const profileKeys = new Set([
     ...Object.keys(payload.calibrations),
     ...Object.keys(payload.layerOverrides),
+    ...Object.keys(payload.pinOverrides),
   ]);
 
   return {
@@ -574,6 +627,13 @@ export async function importSettingsProfileFile(file) {
     const mergedEntry = merged.layerOverrides[modelKey];
     if (mergedEntry?.overrides) {
       writeTasks.push(saveModelLayerOverrides(modelKey, mergedEntry.overrides));
+    }
+  }
+
+  for (const modelKey of Object.keys(validation.data.pinOverrides)) {
+    const mergedEntry = merged.pinOverrides[modelKey];
+    if (mergedEntry?.pins) {
+      writeTasks.push(saveModelPinOverrides(modelKey, mergedEntry.pins));
     }
   }
 

@@ -80,6 +80,15 @@ import {
   cancelLandmarkWizard,
   restoreWizardExtrasForCurrentModel,
 } from '../features/landmarkWizard.js';
+import {
+  initPinOverridesUI,
+  loadPinOverridesForCurrentModel,
+  startPinRelocate,
+  cancelPinRelocate,
+  resetZonePinOverride,
+  hasPinOverride,
+  syncPinOverrideCardUI,
+} from '../features/pinOverrides.js';
 import { getCurrentCardZoneId } from './infoCard.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
@@ -198,6 +207,17 @@ export function showOverlayInfoCard(kind, data) {
       pearlLabel.textContent = 'Clinical Pearl: ';
       pearl.textContent = data.pearl;
     }
+  }
+
+  const overlayPinBar = document.getElementById('overlay-pin-actions');
+  const overlayPinReset = document.getElementById('btn-overlay-pin-reset');
+  if (kind === 'clinical_landmark' && data.id) {
+    state._activeOverlayLandmark = data;
+    overlayPinBar?.classList.remove('hidden');
+    overlayPinReset?.classList.toggle('hidden', !hasPinOverride(data.id));
+  } else {
+    state._activeOverlayLandmark = null;
+    overlayPinBar?.classList.add('hidden');
   }
 
   card.classList.remove('hidden');
@@ -480,13 +500,17 @@ export async function refreshSavedModelsUI() {
     btn.addEventListener('click', async () => {
       closeAllDrawers();
       cancelLandmarkWizard(false);
+      cancelPinRelocate(false);
       disableMatteClayMode({ rerender: false });
       await loadSavedRecord(rec, {
         showToast,
         onAfterFinalize: async () => {
           resetMatteClayOnModelChange();
           syncPrecisionFaceToAnchors();
-          await restoreWizardExtrasForCurrentModel();
+          await Promise.all([
+            restoreWizardExtrasForCurrentModel(),
+            loadPinOverridesForCurrentModel(),
+          ]);
           syncCalibrationSlidersUI();
           refreshLayerInspector();
           refreshSavedModelsUI();
@@ -699,7 +723,10 @@ export function bindUI() {
   const onAfterFinalize = async () => {
     resetMatteClayOnModelChange();
     syncPrecisionFaceToAnchors();
-    await restoreWizardExtrasForCurrentModel();
+    await Promise.all([
+      restoreWizardExtrasForCurrentModel(),
+      loadPinOverridesForCurrentModel(),
+    ]);
     syncCalibrationSlidersUI();
     refreshLayerInspector();
     refreshSavedModelsUI();
@@ -1052,6 +1079,69 @@ export function bindUI() {
     onNotesChanged: () => {
       renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
     },
+    onBeforePinRelocate: () => {
+      closeAllDrawers();
+      cancelLandmarkWizard(false);
+      if (state.manualCalibStep > 0) cancelManualCalibration(null);
+      if (state.quizMode) setQuizActive(false);
+    },
+  });
+
+  document.getElementById('btn-overlay-pin-move')?.addEventListener('click', () => {
+    const lm = state._activeOverlayLandmark;
+    if (!lm?.id) return;
+    startPinRelocate(lm.id, lm.label || lm.title, {
+      kind: 'clinical_landmark',
+      onBeforeStart: () => {
+        closeAllDrawers();
+        hideOverlayInfoCard();
+        cancelLandmarkWizard(false);
+      },
+    });
+  });
+
+  document.getElementById('btn-overlay-pin-reset')?.addEventListener('click', async () => {
+    const lm = state._activeOverlayLandmark;
+    if (!lm?.id) return;
+    await resetZonePinOverride(lm.id);
+    document.getElementById('btn-overlay-pin-reset')?.classList.add('hidden');
+  });
+
+  initPinOverridesUI({
+    showToast,
+    onPinUpdated: ({ targetId, kind, worldPoint, worldNormal }) => {
+      placeSurfaceMarker(worldPoint, worldNormal);
+      if (kind === 'clinical_landmark') {
+        rebuildFeatureOverlays();
+        if (state._activeOverlayLandmark?.id === targetId) {
+          showOverlayInfoCard('clinical_landmark', state._activeOverlayLandmark);
+        }
+      } else {
+        const resolved = resolveSmartZone3DPoint(targetId) || resolveZone3DPoint(targetId);
+        showInfoCard(
+          targetId,
+          {
+            zone: targetId,
+            orientText: resolved?.orientText || 'ด้านหน้า',
+            sideLabel: resolved?.sideLabel || 'แนวกึ่งกลาง',
+          },
+          'ปรับหมุดเฉพาะตัว ✓'
+        );
+        if (state.overlayMode === 'heatmap' || state.showClinicalLandmarks) {
+          rebuildFeatureOverlays();
+        }
+      }
+    },
+    onPinReset: (targetId) => {
+      const resolved = resolveSmartZone3DPoint(targetId) || resolveZone3DPoint(targetId);
+      if (resolved) {
+        placeSurfaceMarker(resolved.point, resolved.normal);
+        smoothCameraTo(resolved.cameraPos, resolved.cameraTarget, 420);
+      }
+      if (state.showClinicalLandmarks || state.overlayMode === 'heatmap') {
+        rebuildFeatureOverlays();
+      }
+    },
   });
   setOverlaySelectHandler((kind, data) => showOverlayInfoCard(kind, data));
   setFeatureOverlaySelectHandler((kind, data) => {
@@ -1129,8 +1219,12 @@ export function bindUI() {
       syncBackgroundStudioUI();
 
       reloadZoneNotesFromStorage();
+      await loadPinOverridesForCurrentModel();
       const openZone = getCurrentCardZoneId();
-      if (openZone) syncZoneNoteUI(openZone);
+      if (openZone) {
+        syncZoneNoteUI(openZone);
+        syncPinOverrideCardUI(openZone);
+      }
 
       // Re-apply calibration & layer overrides immediately if active model matches an imported profile
       const activeKey = state.currentCalibKey || state.currentModelName;

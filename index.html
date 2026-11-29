@@ -224,6 +224,18 @@
     </div>
   </div>
 
+  <!-- Direct Per-Zone Pin Relocate Banner -->
+  <div id="pin-override-banner" class="floating-banner hidden">
+    <div class="banner-card is-amber glass-surface">
+      <div class="banner-head">
+        <span class="banner-kicker is-amber">ปรับตำแหน่งหมุดเฉพาะจุด</span>
+        <button id="btn-pin-override-cancel" type="button" class="mini-link-btn is-accent">ยกเลิก</button>
+      </div>
+      <div id="pin-override-banner-text" class="banner-title">แตะตำแหน่งที่ถูกต้องบนพื้นผิวโมเดล</div>
+      <div class="banner-sub">หมุน/ซูมก่อนแตะได้ — พิกัดจะถูกบันทึกผูกกับโมเดลนี้โดยอัตโนมัติ</div>
+    </div>
+  </div>
+
   <!-- Enhanced Quiz Mode Prompt Banner -->
   <div id="quiz-banner" class="floating-banner hidden">
     <div class="banner-card glass-surface">
@@ -531,6 +543,12 @@
             <p id="card-title-en" class="info-title-en">Epigastric Region</p>
           </div>
           <div class="info-head-actions">
+            <button id="btn-pin-override" type="button" class="pin-edit-btn" title="ปรับตำแหน่งจุดนี้ (ย้ายหมุด)" aria-label="ปรับตำแหน่งจุดนี้">
+              <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s-6-5.686-6-10a6 6 0 1112 0c0 4.314-6 10-6 10z" />
+                <circle cx="12" cy="11" r="2.2" />
+              </svg>
+            </button>
             <button id="btn-snapshot-card" type="button" class="snapshot-btn" title="แคปการ์ดทบทวน (.png)" aria-label="แคปการ์ด">
               <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h2l1.5-2h7L17 7h2a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
@@ -544,6 +562,10 @@
               </svg>
             </button>
           </div>
+        </div>
+        <div id="pin-override-status-bar" class="pin-override-status-bar hidden">
+          <span class="pin-override-tag">✓ ปรับตำแหน่งหมุดเฉพาะโมเดลนี้แล้ว</span>
+          <button id="btn-pin-override-reset" type="button" class="mini-link-btn">รีเซ็ตจุดนี้</button>
         </div>
         <div id="snapshot-options-bar" class="snapshot-options-bar hidden">
           <button id="btn-snap-normal" type="button" class="snap-action-btn">แคปการ์ดปกติ (.png)</button>
@@ -597,6 +619,10 @@
     <div id="overlay-card-pearl-wrap" class="pearl-box">
       <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
       <div><strong id="overlay-card-pearl-label" style="color:var(--accent-text)">Clinical Pearl: </strong><span id="overlay-card-pearl">-</span></div>
+    </div>
+    <div id="overlay-pin-actions" class="pin-override-status-bar hidden">
+      <button id="btn-overlay-pin-move" type="button" class="mini-link-btn is-accent">ปรับตำแหน่งจุดนี้</button>
+      <button id="btn-overlay-pin-reset" type="button" class="mini-link-btn hidden">รีเซ็ตจุดนี้</button>
     </div>
   </section>
 

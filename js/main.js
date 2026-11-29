@@ -60,6 +60,7 @@ import {
 } from './features/clinicalOverlay.js';
 import {
   configurePrecisionResolver,
+  registerPinOverrideResolver,
   syncPrecisionFaceToAnchors,
 } from './features/precisionAnchors.js';
 import {
@@ -67,6 +68,13 @@ import {
   handleWizardTap,
   restoreWizardExtrasForCurrentModel,
 } from './features/landmarkWizard.js';
+import {
+  configurePinOverrideRuntime,
+  resolveOverriddenZone3DPoint,
+  loadPinOverridesForCurrentModel,
+  isPinRelocateActive,
+  handlePinRelocateTap,
+} from './features/pinOverrides.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -137,10 +145,15 @@ function onPointerUp(e) {
 
   const pick = performSmartRaycast(ndc);
   if (!pick) {
-    if (!state.quizMode && state.manualCalibStep === 0 && !isLandmarkWizardActive()) {
+    if (!state.quizMode && state.manualCalibStep === 0 && !isLandmarkWizardActive() && !isPinRelocateActive()) {
       hideInfoCard();
       if (state.overlayMode !== 'referred') hideOverlayInfoCard();
     }
+    return;
+  }
+
+  if (isPinRelocateActive()) {
+    handlePinRelocateTap(pick.hit.point, pick.normal);
     return;
   }
 
@@ -234,6 +247,8 @@ async function bootstrap() {
     getTorsoMetricsAtY,
     getActiveModelGroup,
   });
+  configurePinOverrideRuntime({ THREE, getActiveModelGroup });
+  registerPinOverrideResolver(resolveOverriddenZone3DPoint);
 
   setLandmarkSelectHandler(handleInspectionResult);
   setOnCalibrationChanged(() => {
@@ -282,7 +297,10 @@ async function bootstrap() {
       showToast,
       onAfterFinalize: async () => {
         syncPrecisionFaceToAnchors();
-        await restoreWizardExtrasForCurrentModel();
+        await Promise.all([
+          restoreWizardExtrasForCurrentModel(),
+          loadPinOverridesForCurrentModel(),
+        ]);
         syncCalibrationSlidersUI();
         refreshLayerInspector();
         refreshSavedModelsUI();

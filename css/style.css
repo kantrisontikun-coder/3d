@@ -2425,6 +2425,61 @@ html[data-perf="lite"] .glass-surface {
   color: #6ee7b7;
 }
 
+/* =========================================================================
+   16. DIRECT PER-ZONE PIN OVERRIDE ("ย้ายหมุดจุดนี้")
+   ========================================================================= */
+.pin-edit-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.pin-edit-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.pin-edit-btn:hover,
+.pin-edit-btn.is-active {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.pin-override-status-bar {
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.10);
+  border: 1px solid rgba(245, 158, 11, 0.34);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pin-override-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: #fde68a;
+}
+
+.banner-card.is-amber {
+  border-color: rgba(245, 158, 11, 0.55);
+}
+
+.banner-kicker.is-amber {
+  color: #fcd34d;
+}
+
+
 
 
 

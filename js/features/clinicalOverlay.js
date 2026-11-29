@@ -625,6 +625,11 @@ function createFeaturePin({ label, color, pos3D, isFront = true, side = 'front',
 }
 
 function resolveClinicalLandmark3D(item) {
+  const customOverride = item.id ? resolveSmartZone3DPoint(item.id) : null;
+  if (customOverride?.isUserOverride) {
+    return customOverride;
+  }
+
   const a = state.anchors;
   const j = state.joints;
 

@@ -7,6 +7,11 @@ import {
   syncZoneNoteUI,
   flushPendingZoneNote,
 } from '../features/zoneNotes.js';
+import {
+  startPinRelocate,
+  resetZonePinOverride,
+  syncPinOverrideCardUI,
+} from '../features/pinOverrides.js';
 
 let currentCardZoneId = null;
 let onBookmarkChangedCb = null;
@@ -19,8 +24,25 @@ export function getCurrentCardZoneId() {
   return currentCardZoneId;
 }
 
-export function initInfoCard({ showToast, onNotesChanged } = {}) {
+export function initInfoCard({ showToast, onNotesChanged, onBeforePinRelocate } = {}) {
   initZoneNotesUI({ onNotesChanged });
+
+  document.getElementById('btn-pin-override')?.addEventListener('click', () => {
+    if (!currentCardZoneId) return;
+    const zData = ANATOMY_ZONES[currentCardZoneId];
+    startPinRelocate(currentCardZoneId, zData?.th || currentCardZoneId, {
+      kind: 'zone',
+      onBeforeStart: () => {
+        hideInfoCard();
+        if (onBeforePinRelocate) onBeforePinRelocate();
+      },
+    });
+  });
+
+  document.getElementById('btn-pin-override-reset')?.addEventListener('click', async () => {
+    if (!currentCardZoneId) return;
+    await resetZonePinOverride(currentCardZoneId);
+  });
 
   document.getElementById('btn-bookmark-zone')?.addEventListener('click', async () => {
     if (!currentCardZoneId) return;
@@ -102,6 +124,7 @@ export function showInfoCard(zoneId, result, depthBadge) {
 
   syncBookmarkButton();
   syncZoneNoteUI(zoneId);
+  syncPinOverrideCardUI(zoneId);
 
   const card = document.getElementById('info-card');
   card.classList.remove('card-hidden');
