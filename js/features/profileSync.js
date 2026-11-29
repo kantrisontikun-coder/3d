@@ -20,7 +20,7 @@ const SAFARI_REVOKE_DELAY_MS = 30000; // 30s delay for iPad Safari Blob download
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const VALID_LAYER_ROLES = new Set(['outer', 'hair', 'inner', 'hidden']);
 const VALID_PRESETS = new Set(['anime', 'realistic']);
-const VALID_CALIB_MODES = new Set(['none', '2tap', '4tap']);
+const VALID_CALIB_MODES = new Set(['none', '2tap', '4tap', '7tap']);
 const VALID_PERF_MODES = new Set(['lite', 'auto', 'high']);
 const VALID_FLOOR_STYLES = new Set(['rings', 'grid', 'minimal']);
 
@@ -38,13 +38,24 @@ function clampFinite(val, min, max, fallback) {
 }
 
 function sanitizeManualPoints(raw) {
-  const base = { neckY: null, xiphoidY: null, umbilicusY: null, pubisY: null };
+  const base = {
+    neckY: null,
+    xiphoidY: null,
+    umbilicusY: null,
+    pubisY: null,
+    nasionY: null,
+    acromionX: null,
+    patellaY: null,
+  };
   if (!isPlainObject(raw)) return base;
-  for (const key of ['neckY', 'xiphoidY', 'umbilicusY', 'pubisY']) {
+  for (const key of ['neckY', 'xiphoidY', 'umbilicusY', 'pubisY', 'nasionY', 'patellaY']) {
     const v = raw[key];
     if (typeof v === 'number' && Number.isFinite(v)) {
       base[key] = clampFinite(v, 0.2, 2.2, null);
     }
+  }
+  if (typeof raw.acromionX === 'number' && Number.isFinite(raw.acromionX)) {
+    base.acromionX = clampFinite(raw.acromionX, 0.08, 0.45, null);
   }
   return base;
 }
@@ -57,6 +68,7 @@ function sanitizeCalibrationEntry(raw) {
   const hasManualCalib = Boolean(
     raw.hasManualCalib && manualPoints.neckY !== null && manualPoints.pubisY !== null
   );
+  const wizardVerified = Boolean(raw.wizardVerified || manualCalibMode === '7tap');
   const yOffset = clampFinite(raw.yOffset, -0.25, 0.25, 0);
   const torsoScale = clampFinite(raw.torsoScale, 0.6, 1.5, 1.0);
   const updatedAt =
@@ -68,6 +80,7 @@ function sanitizeCalibrationEntry(raw) {
     presetKey,
     hasManualCalib,
     manualCalibMode: hasManualCalib ? (manualCalibMode === 'none' ? '2tap' : manualCalibMode) : 'none',
+    wizardVerified,
     manualPoints,
     yOffset,
     torsoScale,

@@ -2385,6 +2385,47 @@ html[data-perf="lite"] .glass-surface {
   font-weight: 600;
 }
 
+/* =========================================================================
+   15. 7-POINT LANDMARK WIZARD & VERIFIED BADGE
+   ========================================================================= */
+.action-btn.is-emerald {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.48);
+  color: #6ee7b7;
+}
+
+.action-btn.is-emerald:hover {
+  background: rgba(16, 185, 129, 0.28);
+  color: #fff;
+}
+
+.banner-card.is-emerald {
+  border-color: rgba(16, 185, 129, 0.52);
+}
+
+.banner-kicker.is-emerald {
+  color: #6ee7b7;
+}
+
+.wizard-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.wizard-actions .mini-link-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.saved-format-badge.is-verified {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(16, 185, 129, 0.50);
+  color: #6ee7b7;
+}
+
+
 
 
 

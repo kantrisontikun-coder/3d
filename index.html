@@ -208,6 +208,22 @@
     </div>
   </div>
 
+  <!-- 7-Point Quick-Tap Calibration Wizard Banner -->
+  <div id="wizard-banner" class="floating-banner hidden">
+    <div class="banner-card is-emerald glass-surface">
+      <div class="banner-head">
+        <span id="wizard-step-badge" class="banner-kicker is-emerald">ตั้งจุดไว 7 จุด • ขั้นตอน 1/7</span>
+        <div class="wizard-actions">
+          <button id="btn-wizard-back" type="button" class="mini-link-btn">ย้อนกลับ</button>
+          <button id="btn-wizard-skip" type="button" class="mini-link-btn">ข้ามจุดนี้</button>
+          <button id="btn-wizard-cancel" type="button" class="mini-link-btn is-accent">ยกเลิก</button>
+        </div>
+      </div>
+      <div id="wizard-step-text" class="banner-title">แตะที่ "หว่างคิ้ว / สันจมูก"</div>
+      <div id="wizard-step-sub" class="banner-sub">หมุน/ซูมก่อนแตะได้ — หมุดสีเขียวจะแสดงพรีวิวทันที</div>
+    </div>
+  </div>
+
   <!-- Enhanced Quiz Mode Prompt Banner -->
   <div id="quiz-banner" class="floating-banner hidden">
     <div class="banner-card glass-surface">
@@ -410,6 +426,7 @@
 
       <!-- Tab 1: Calibration Controls -->
       <div id="tab-calib-body" style="display:flex;flex-direction:column;gap:9px">
+        <button id="btn-seven-tap" type="button" class="action-btn is-emerald" style="width:100%">ตั้งจุดไว 7 จุด (Wizard)</button>
         <div class="calib-btn-grid">
           <button id="btn-two-tap" type="button" class="action-btn">ตั้งจุด 2 คลิก</button>
           <button id="btn-four-tap" type="button" class="action-btn is-accent">ตั้งละเอียด 4 คลิก</button>

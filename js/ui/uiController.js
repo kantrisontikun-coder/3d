@@ -6,6 +6,7 @@ import {
   getStorageEstimate,
   deleteSavedModel,
   getAllCalibratedModelNames,
+  getAllCalibrations,
   getLegacyPmxCacheSummary,
   clearLegacyPmxCache,
 } from '../storage/modelStore.js';
@@ -74,6 +75,11 @@ import {
   syncPrecisionFaceToAnchors,
   resolveSmartZone3DPoint,
 } from '../features/precisionAnchors.js';
+import {
+  initLandmarkWizardUI,
+  cancelLandmarkWizard,
+  restoreWizardExtrasForCurrentModel,
+} from '../features/landmarkWizard.js';
 import { getCurrentCardZoneId } from './infoCard.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
@@ -377,12 +383,20 @@ export async function refreshSavedModelsUI() {
   const usageEl = document.getElementById('storage-usage-text');
   if (!panelList || !countEl) return [];
 
-  const [list, calibratedSet, storageEst, legacyPmx] = await Promise.all([
+  const [list, calibratedSet, allCalibs, storageEst, legacyPmx] = await Promise.all([
     getAllSavedModelsMeta(),
     getAllCalibratedModelNames(),
+    getAllCalibrations(),
     getStorageEstimate(),
     getLegacyPmxCacheSummary(),
   ]);
+
+  const verifiedSet = new Set();
+  for (const c of allCalibs || []) {
+    if (c && (c.wizardVerified || c.manualCalibMode === '7tap')) {
+      verifiedSet.add(c.modelName);
+    }
+  }
 
   countEl.textContent = String(list.length);
 
@@ -437,8 +451,9 @@ export async function refreshSavedModelsUI() {
     btn.type = 'button';
     btn.className = 'saved-model-btn';
     const sizeMb = ((rec.size || 0) / (1024 * 1024)).toFixed(1);
+    const isVerified = verifiedSet.has(matchKey) || verifiedSet.has(rec.name);
     const isCalibrated = calibratedSet.has(matchKey) || calibratedSet.has(rec.name);
-    const calTag = isCalibrated ? ' • Calibrated ✓' : '';
+    const calTag = isVerified ? ' • 7-Point Wizard' : (isCalibrated ? ' • Calibrated ✓' : '');
 
     const titleWrap = document.createElement('span');
     titleWrap.className = 'saved-model-title-row';
@@ -449,6 +464,12 @@ export async function refreshSavedModelsUI() {
     fmtEl.className = 'saved-format-badge is-glb';
     fmtEl.textContent = 'GLB';
     titleWrap.append(nameEl, fmtEl);
+    if (isVerified) {
+      const verEl = document.createElement('span');
+      verEl.className = 'saved-format-badge is-verified';
+      verEl.textContent = 'Verified ✓';
+      titleWrap.appendChild(verEl);
+    }
 
     const metaEl = document.createElement('span');
     metaEl.className = 'saved-model-meta';
@@ -458,12 +479,14 @@ export async function refreshSavedModelsUI() {
 
     btn.addEventListener('click', async () => {
       closeAllDrawers();
+      cancelLandmarkWizard(false);
       disableMatteClayMode({ rerender: false });
       await loadSavedRecord(rec, {
         showToast,
-        onAfterFinalize: () => {
+        onAfterFinalize: async () => {
           resetMatteClayOnModelChange();
           syncPrecisionFaceToAnchors();
+          await restoreWizardExtrasForCurrentModel();
           syncCalibrationSlidersUI();
           refreshLayerInspector();
           refreshSavedModelsUI();
@@ -673,9 +696,10 @@ export function bindUI() {
   const fileInput = document.getElementById('glb-input');
   const openPicker = () => fileInput?.click();
 
-  const onAfterFinalize = () => {
+  const onAfterFinalize = async () => {
     resetMatteClayOnModelChange();
     syncPrecisionFaceToAnchors();
+    await restoreWizardExtrasForCurrentModel();
     syncCalibrationSlidersUI();
     refreshLayerInspector();
     refreshSavedModelsUI();
@@ -933,6 +957,8 @@ export function bindUI() {
     closeAllDrawers();
     hideInfoCard();
     hideOverlayInfoCard();
+    cancelLandmarkWizard(false);
+    if (state.manualCalibStep > 0) cancelManualCalibration(null);
     if (state.quizMode) setQuizActive(false);
   };
 
@@ -953,6 +979,7 @@ export function bindUI() {
   document.getElementById('btn-preset-anime')?.addEventListener('click', () => {
     state.presetKey = 'anime';
     state.hasManualCalib = false;
+    state.wizardVerified = false;
     updatePresetButtons();
     computeBaseAnchors();
     persistCurrentCalibration();
@@ -963,6 +990,7 @@ export function bindUI() {
   document.getElementById('btn-preset-real')?.addEventListener('click', () => {
     state.presetKey = 'realistic';
     state.hasManualCalib = false;
+    state.wizardVerified = false;
     updatePresetButtons();
     computeBaseAnchors();
     persistCurrentCalibration();
@@ -996,14 +1024,25 @@ export function bindUI() {
 
   document.getElementById('btn-offset-reset')?.addEventListener('click', () => {
     state.hasManualCalib = false;
+    state.wizardVerified = false;
     state.manualCalibMode = 'none';
-    state.manualPoints = { neckY: null, xiphoidY: null, umbilicusY: null, pubisY: null };
+    state.manualPoints = {
+      neckY: null,
+      xiphoidY: null,
+      umbilicusY: null,
+      pubisY: null,
+      nasionY: null,
+      acromionX: null,
+      patellaY: null,
+    };
     state.yOffset = 0;
     state.torsoScale = 1.0;
     syncCalibrationSlidersUI();
     computeBaseAnchors();
+    syncPrecisionFaceToAnchors();
     persistCurrentCalibration();
     refreshActiveOverlays();
+    refreshSavedModelsUI();
     showToast('รีเซ็ตเป็นค่าอัตโนมัติแล้ว');
   });
 
@@ -1051,6 +1090,14 @@ export function bindUI() {
   initAtlasPanel({ onClosePanels: () => closeAllDrawers(), showToast });
   initLayerInspector({ showToast });
   initMatteClayUI({ showToast });
+  initLandmarkWizardUI({
+    showToast,
+    onBeforeStart: beforeCalibStart,
+    setGuidesVisible,
+    syncCalibrationSlidersUI,
+    refreshActiveOverlays,
+    refreshSavedModelsUI,
+  });
   initBackgroundStudioUI();
   syncOverlayMenuUI();
 
@@ -1095,8 +1142,10 @@ export function bindUI() {
           state.torsoScale = importedCalib.torsoScale ?? 1.0;
           state.hasManualCalib = Boolean(importedCalib.hasManualCalib);
           state.manualCalibMode = importedCalib.manualCalibMode || 'none';
+          state.wizardVerified = Boolean(importedCalib.wizardVerified || importedCalib.manualCalibMode === '7tap');
           state.manualPoints = { ...importedCalib.manualPoints };
           computeBaseAnchors();
+          await restoreWizardExtrasForCurrentModel();
           syncCalibrationSlidersUI();
           refreshActiveOverlays();
         }

@@ -62,6 +62,11 @@ import {
   configurePrecisionResolver,
   syncPrecisionFaceToAnchors,
 } from './features/precisionAnchors.js';
+import {
+  isLandmarkWizardActive,
+  handleWizardTap,
+  restoreWizardExtrasForCurrentModel,
+} from './features/landmarkWizard.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -132,10 +137,15 @@ function onPointerUp(e) {
 
   const pick = performSmartRaycast(ndc);
   if (!pick) {
-    if (!state.quizMode && state.manualCalibStep === 0) {
+    if (!state.quizMode && state.manualCalibStep === 0 && !isLandmarkWizardActive()) {
       hideInfoCard();
       if (state.overlayMode !== 'referred') hideOverlayInfoCard();
     }
+    return;
+  }
+
+  if (isLandmarkWizardActive()) {
+    handleWizardTap(pick.hit.point, pick.normal);
     return;
   }
 
@@ -270,8 +280,9 @@ async function bootstrap() {
   if (list.length > 0) {
     await loadSavedRecord(list[0], {
       showToast,
-      onAfterFinalize: () => {
+      onAfterFinalize: async () => {
         syncPrecisionFaceToAnchors();
+        await restoreWizardExtrasForCurrentModel();
         syncCalibrationSlidersUI();
         refreshLayerInspector();
         refreshSavedModelsUI();

@@ -35,15 +35,19 @@ export const state = {
   presetKey: 'anime',
   yOffset: 0,
   torsoScale: 1.0,
-  manualCalibMode: 'none', // 'none' | '2tap' | '4tap'
+  manualCalibMode: 'none', // 'none' | '2tap' | '4tap' | '7tap'
   manualCalibStep: 0,
   manualPoints: {
     neckY: null,
     xiphoidY: null,
     umbilicusY: null,
     pubisY: null,
+    nasionY: null,
+    acromionX: null,
+    patellaY: null,
   },
   hasManualCalib: false,
+  wizardVerified: false,
 
   // Model & skeleton state
   currentModelName: null,
