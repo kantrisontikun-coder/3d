@@ -28,6 +28,8 @@ export const TEXTURE_KEYS = [
   'iridescenceMap',
   'iridescenceThicknessMap',
   'anisotropyMap',
+  'gradientMap',
+  'matcap',
 ];
 
 export let scene = null;

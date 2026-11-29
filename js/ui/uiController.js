@@ -15,7 +15,7 @@ import {
 } from '../engine/sceneManager.js';
 import {
   applyClothesXray,
-  loadCharacterGLB,
+  loadCharacterFile,
   loadSavedRecord,
   loadDemoMannequin,
 } from '../engine/modelLoader.js';
@@ -41,8 +41,9 @@ import { showInfoCard, hideInfoCard, initInfoCard, setBookmarkChangedHandler } f
 import { initQuizUI, handleQuizAttempt, setQuizActive, setQuizStatsUpdatedHandler } from './quizController.js';
 import { initAtlasPanel, renderAtlasList } from './atlasPanel.js';
 import { initLayerInspector, refreshLayerInspector } from './layerInspector.js';
+import { initOnlineCatalogUI, loadActiveTabCatalog, refreshOnlineCatalogBadges } from './onlineCatalogUI.js';
 
-const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
+const DRAWER_IDS = ['saved-models-panel', 'online-catalog-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
 let toastTimer = null;
 
@@ -67,6 +68,10 @@ export function closeAllDrawers(exceptId = null) {
     'active-tool',
     exceptId === 'atlas-panel' && !document.getElementById('atlas-panel')?.classList.contains('hidden')
   );
+  document.getElementById('btn-online-catalog')?.classList.toggle(
+    'active-tool',
+    exceptId === 'online-catalog-panel' && !document.getElementById('online-catalog-panel')?.classList.contains('hidden')
+  );
 }
 
 function toggleDrawer(id) {
@@ -80,6 +85,12 @@ function toggleDrawer(id) {
     document.getElementById('btn-atlas')?.classList.toggle('active-tool', willOpen);
     if (willOpen) {
       setTimeout(() => document.getElementById('atlas-search')?.focus(), 60);
+    }
+  }
+  if (id === 'online-catalog-panel') {
+    document.getElementById('btn-online-catalog')?.classList.toggle('active-tool', willOpen);
+    if (willOpen) {
+      loadActiveTabCatalog({ forceRefresh: false });
     }
   }
   if (id === 'offset-panel' && willOpen) {
@@ -518,6 +529,7 @@ export function bindUI() {
     refreshLayerInspector();
     refreshSavedModelsUI();
     refreshActiveOverlays();
+    refreshOnlineCatalogBadges();
   };
 
   document.getElementById('btn-upload')?.addEventListener('click', openPicker);
@@ -534,18 +546,28 @@ export function bindUI() {
   document.getElementById('btn-welcome-demo')?.addEventListener('click', runDemo);
   document.getElementById('btn-saved-demo')?.addEventListener('click', runDemo);
 
+  document.getElementById('btn-welcome-online')?.addEventListener('click', () => {
+    document.getElementById('welcome-overlay')?.classList.add('hidden');
+    const panel = document.getElementById('online-catalog-panel');
+    if (panel?.classList.contains('hidden')) {
+      toggleDrawer('online-catalog-panel');
+    }
+  });
+
   fileInput?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (file) {
       closeAllDrawers();
-      await loadCharacterGLB(file, { showToast, onAfterFinalize });
+      await loadCharacterFile(file, { showToast, onAfterFinalize });
     }
     e.target.value = '';
   });
 
   // Top Bar: X-Ray Clothes
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
-    if (state.outerMeshes.length === 0) {
+    const hasOuterSlots = state.hasMultiMaterialSlots &&
+      Array.from(state.materialRoleEffective.values()).includes('outer');
+    if (state.outerMeshes.length === 0 && !hasOuterSlots) {
       showToast('โมเดลนี้ไม่พบเลเยอร์ชุดแยก — ตั้งค่าเองได้ใน "ปรับระดับ > เลเยอร์ชุด"');
       return;
     }
@@ -638,9 +660,31 @@ export function bindUI() {
     });
   });
 
-  // Saved Models Drawer
+  // Saved Models Drawer (Offline Cache)
   document.getElementById('btn-saved-models')?.addEventListener('click', () => {
     toggleDrawer('saved-models-panel');
+  });
+
+  // Online Character Catalog Drawer
+  document.getElementById('btn-online-catalog')?.addEventListener('click', () => {
+    toggleDrawer('online-catalog-panel');
+  });
+  document.getElementById('btn-online-close')?.addEventListener('click', () => {
+    closeAllDrawers();
+  });
+
+  initOnlineCatalogUI({
+    showToast,
+    onAfterFinalize,
+    closeAllDrawers,
+    openOfflinePanel: () => {
+      closeAllDrawers();
+      if (!getActiveModelGroup()) {
+        runDemo();
+      }
+      toggleDrawer('saved-models-panel');
+    },
+    runDemoFallback: runDemo,
   });
 
   // Background Studio Drawer

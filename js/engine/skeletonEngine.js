@@ -1,16 +1,19 @@
 import * as THREE from 'three';
+import { state } from '../state.js';
 import { analyzeRigTopology } from './rigTopology.js';
 
-const BLACKLIST_LONG_RE = /hair|cloth|skirt|dress|cape|ribbon|wing|breast|boob|oppai|chest_l|chest_r|brow|lash|mouth|tongue|jaw|weapon|prop|flower|feather|sleeve|coat|finger|thumb|twist|helper|pole|target|髪|スカート|リボン|マント|袖/i;
+const BLACKLIST_LONG_RE = /hair|cloth|skirt|dress|cape|ribbon|wing|breast|boob|oppai|chest_l|chest_r|brow|lash|mouth|tongue|jaw|weapon|prop|flower|feather|sleeve|coat|finger|thumb|twist|helper|pole|target|dummy|髪|スカート|リボン|マント|袖|胸|おっぱい|ＩＫ|操作中心|全ての親|グルーブ|センター先|キャンセル|捩|両目|左目|右目|歯|齿|舌/i;
 const BLACKLIST_TOKENS = new Set([
   'eye', 'lip', 'ear', 'tail', 'hat', 'acc', 'index', 'middle', 'ring', 'pinky',
-  'toe', 'toes', 'nub', 'end', 'ik', 'pole',
+  'toe', 'toes', 'nub', 'end', 'ik', 'pole', 'dummy',
 ]);
 
 export function isBlacklistedBone(rawName) {
   const s = rawName || '';
   if (!s) return false;
   if (BLACKLIST_LONG_RE.test(s)) return true;
+  if (/(?:^|[^a-z])ik(?:[^a-z]|$)/i.test(s)) return true;
+  if (/(?:肩|足|ひざ|膝|ひじ|肘|足首|腕)[PCD]$/i.test(s)) return true;
   // Split on delimiters and camelCase boundaries (e.g., ForeArm -> Fore + Arm, LeftEar -> Left + Ear)
   const spaced = s.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
   const tokens = spaced.toLowerCase().split(/[^a-z]+/).filter(Boolean);
@@ -34,29 +37,72 @@ export function updateAllSkeletons(root) {
   });
 }
 
-export function sampleWorldVertices(meshes, maxSamples = 20000) {
+function getAllowedVertexIndicesForMesh(mesh) {
+  const mats = mesh.material;
+  const groups = mesh.geometry?.groups;
+  if (!Array.isArray(mats) || mats.length <= 1 || !groups || groups.length === 0 || !state.hasMultiMaterialSlots) {
+    return null;
+  }
+
+  const indexAttr = mesh.geometry.index;
+  const innerSet = new Set();
+  const nonOuterSet = new Set();
+
+  for (const g of groups) {
+    const mat = mats[g.materialIndex];
+    if (!mat) continue;
+    const role = state.materialRoleEffective.get(mat) || state.materialRoleAuto.get(mat) || 'auto';
+    if (role === 'outer' || role === 'hidden') continue;
+
+    const end = g.start + g.count;
+    const targetSet = role === 'inner' ? innerSet : nonOuterSet;
+    for (let j = g.start; j < end; j++) {
+      const vi = indexAttr ? indexAttr.getX(j) : j;
+      targetSet.add(vi);
+    }
+  }
+
+  if (innerSet.size >= 150) return Array.from(innerSet);
+  if (nonOuterSet.size >= 150) return Array.from(nonOuterSet);
+  if (innerSet.size > 0) return Array.from(innerSet);
+  return null;
+}
+
+export function sampleWorldVertices(meshes, maxSamples = 20000, { onlyInnerGroups = false } = {}) {
   let totalVerts = 0;
-  meshes.forEach((m) => {
+  const meshLists = meshes.map((m) => {
     const attr = m.geometry?.attributes?.position;
-    if (attr) totalVerts += attr.count;
+    if (!attr) return { m, attr: null, allowed: null };
+    const allowed = onlyInnerGroups ? getAllowedVertexIndicesForMesh(m) : null;
+    totalVerts += allowed ? allowed.length : attr.count;
+    return { m, attr, allowed };
   });
+
   const stride = Math.max(1, Math.floor(totalVerts / maxSamples));
   const pts = [];
   const v = new THREE.Vector3();
 
-  meshes.forEach((m) => {
-    const attr = m.geometry?.attributes?.position;
+  meshLists.forEach(({ m, attr, allowed }) => {
     if (!attr) return;
     const isSkinned = Boolean(m.isSkinnedMesh && typeof m.getVertexPosition === 'function');
-    for (let i = 0; i < attr.count; i += stride) {
-      if (isSkinned) {
-        m.getVertexPosition(i, v);
-      } else {
-        v.fromBufferAttribute(attr, i);
+    if (allowed) {
+      for (let idx = 0; idx < allowed.length; idx += stride) {
+        const i = allowed[idx];
+        if (isSkinned) m.getVertexPosition(i, v);
+        else v.fromBufferAttribute(attr, i);
+        v.applyMatrix4(m.matrixWorld);
+        if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
+          pts.push(v.clone());
+        }
       }
-      v.applyMatrix4(m.matrixWorld);
-      if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
-        pts.push(v.clone());
+    } else {
+      for (let i = 0; i < attr.count; i += stride) {
+        if (isSkinned) m.getVertexPosition(i, v);
+        else v.fromBufferAttribute(attr, i);
+        v.applyMatrix4(m.matrixWorld);
+        if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
+          pts.push(v.clone());
+        }
       }
     }
   });
@@ -135,8 +181,8 @@ export function autoOrientToPlusZ(model, bones, bodyPts) {
 
   if (bones.length > 0) {
     const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
-    const footBones = bones.filter((b) => /\bfoot\b|lfoot|rfoot|_foot|足首/i.test(b.name) && !/ik|target|pole/i.test(b.name));
-    const toeBones = bones.filter((b) => /toe|つま先/i.test(b.name) && !/ik|target|pole|end|nub/i.test(b.name));
+    const footBones = bones.filter((b) => /\bfoot\b|lfoot|rfoot|_foot|足首/i.test(b.name) && !/ik|ＩＫ|target|pole|[pcd]$/i.test(b.name));
+    const toeBones = bones.filter((b) => /toe|つま先/i.test(b.name) && !/ik|ＩＫ|target|pole|end|nub|[pcd]$/i.test(b.name));
     if (footBones.length > 0 && toeBones.length > 0) {
       const avgFootZ = footBones.reduce((s, b) => s + wp(b).z, 0) / footBones.length;
       const avgToeZ = toeBones.reduce((s, b) => s + wp(b).z, 0) / toeBones.length;
@@ -147,7 +193,7 @@ export function autoOrientToPlusZ(model, bones, bodyPts) {
     }
 
     if (!decided) {
-      const cands = bones.filter((b) => /upper[\s_-]?arm|uparm|arm_01|^arm$|thigh|upleg|腕|足/i.test(cleanBoneName(b.name)) && !BONE_BLACKLIST_RE.test(b.name));
+      const cands = bones.filter((b) => /upper[\s_-]?arm|uparm|arm_01|^arm$|thigh|upleg|^腕$|^足$/i.test(cleanBoneName(b.name)) && !BONE_BLACKLIST_RE.test(b.name));
       const L = cands.find((b) => parseBoneSide(b.name) === 'L');
       const R = cands.find((b) => parseBoneSide(b.name) === 'R');
       if (L && R) {
@@ -193,7 +239,7 @@ export function normalizeModelToStandardHeight(model, innerMeshes, allMeshes) {
   updateAllSkeletons(model);
   const bones = collectAllBones(model);
 
-  const innerPts = innerMeshes.length > 0 ? sampleWorldVertices(innerMeshes, 16000) : [];
+  const innerPts = innerMeshes.length > 0 ? sampleWorldVertices(innerMeshes, 16000, { onlyInnerGroups: true }) : [];
   const allPts = sampleWorldVertices(allMeshes, 20000);
   const useInner = innerPts.length >= 400;
   const refPts = useInner ? innerPts : allPts;
@@ -201,7 +247,7 @@ export function normalizeModelToStandardHeight(model, innerMeshes, allMeshes) {
   autoOrientToPlusZ(model, bones, refPts);
 
   const ptsAfterFlip = useInner
-    ? sampleWorldVertices(innerMeshes, 16000)
+    ? sampleWorldVertices(innerMeshes, 16000, { onlyInnerGroups: true })
     : sampleWorldVertices(allMeshes, 20000);
   const allPtsAfterFlip = sampleWorldVertices(allMeshes, 20000);
 
@@ -307,12 +353,12 @@ function classifyBoneNameToGroup(rawName) {
     return null;
   }
 
-  if (/clavicle|collar|shoulder|肩/.test(n)) return `clavicle${side}`;
-  if (/fore[\s_-]?arm|lower[\s_-]?arm|elbow|arm_02|arm_lower|ひじ/.test(n)) return `forearm${side}`;
-  if (/^(hand|wrist|手首)$|hand|wrist/.test(n)) return `hand${side}`;
+  if (/clavicle|collar|shoulder|^肩$/.test(n)) return `clavicle${side}`;
+  if (/fore[\s_-]?arm|lower[\s_-]?arm|elbow|arm_02|arm_lower|^ひじ$|^肘$/.test(n)) return `forearm${side}`;
+  if (/^(hand|wrist|手首|手)$|hand|wrist/.test(n)) return `hand${side}`;
   if (/upper[\s_-]?arm|uparm|arm_upper|arm_01|^(arm|腕)$/.test(n)) return `upperArm${side}`;
-  if (/thigh|upper[\s_-]?leg|upleg|femur|leg_01|^(足)$/.test(n)) return `thigh${side}`;
-  if (/calf|lower[\s_-]?leg|shin|knee|leg_02|leg_lower|ひざ|^leg$/.test(n)) return `calf${side}`;
+  if (/thigh|upper[\s_-]?leg|upleg|femur|leg_01|^(足|太もも)$/.test(n)) return `thigh${side}`;
+  if (/calf|lower[\s_-]?leg|shin|knee|leg_02|leg_lower|^ひざ$|^膝$|^leg$/.test(n)) return `calf${side}`;
   if (/foot|ankle|足首/.test(n)) return `foot${side}`;
   return null;
 }
@@ -325,17 +371,43 @@ export function extractValidatedSkeleton(model) {
   const bones = collectAllBones(model);
   const boneGroupMap = new Map();
 
-  // Build boneGroupMap first for SkinnedMesh lookup (also maps fingers/toes safely to hand/foot!)
+  // Build boneGroupMap first for SkinnedMesh lookup (including MMD fingers, toes, twist, and D deformation bones!)
   for (const b of bones) {
     const raw = b.name || '';
     const side = parseBoneSide(raw);
-    if (side && /finger|thumb|index|middle|ring|pinky|指/.test(raw.toLowerCase())) {
-      boneGroupMap.set(b.uuid, `hand${side}`);
-      continue;
-    }
-    if (side && /toe|つま先/.test(raw.toLowerCase())) {
-      boneGroupMap.set(b.uuid, `foot${side}`);
-      continue;
+    if (side) {
+      if (/finger|thumb|index|middle|ring|pinky|親|指/.test(raw.toLowerCase())) {
+        boneGroupMap.set(b.uuid, `hand${side}`);
+        continue;
+      }
+      if (/toe|つま先|足先ex/i.test(raw.toLowerCase())) {
+        boneGroupMap.set(b.uuid, `foot${side}`);
+        continue;
+      }
+      if (/腕捩/.test(raw)) {
+        boneGroupMap.set(b.uuid, `upperArm${side}`);
+        continue;
+      }
+      if (/手捩/.test(raw)) {
+        boneGroupMap.set(b.uuid, `forearm${side}`);
+        continue;
+      }
+      if (/肩[pc]$/i.test(raw)) {
+        boneGroupMap.set(b.uuid, `clavicle${side}`);
+        continue;
+      }
+      if (/足[d]$/i.test(raw)) {
+        boneGroupMap.set(b.uuid, `thigh${side}`);
+        continue;
+      }
+      if (/(?:ひざ|膝)[d]$/i.test(raw)) {
+        boneGroupMap.set(b.uuid, `calf${side}`);
+        continue;
+      }
+      if (/足首[d]$/i.test(raw)) {
+        boneGroupMap.set(b.uuid, `foot${side}`);
+        continue;
+      }
     }
     const g = classifyBoneNameToGroup(raw);
     if (g) boneGroupMap.set(b.uuid, g);
@@ -407,9 +479,9 @@ export function extractValidatedSkeleton(model) {
 
   const head = findCenterJoint([/^head$/, /^頭$/, /\bhead\b/, /c_head/], 0.82, 0.96, true);
   const neck = findCenterJoint([/^neck$/, /^neck1$/, /^首$/, /c_neck/, /\bneck\b/], 0.76, 0.86, false);
-  const chest = findCenterJoint([/upper[\s_-]?chest/, /^chest$/, /^上半身2$/, /spine[\s_-]?0?2/, /spine[\s_-]?0?3/, /spine1/], 0.62, 0.81, true);
-  const spine = findCenterJoint([/^spine$/, /^上半身$/, /spine[\s_-]?0?1/, /spine0/, /waist/, /^腰$/], 0.54, 0.73, false);
-  const pelvis = findCenterJoint([/^pelvis$/, /^hips?$/, /^下半身$/, /c_hips/, /\bpelvis\b/, /\bhip\b/], 0.46, 0.62, false);
+  const chest = findCenterJoint([/upper[\s_-]?chest/, /^chest$/, /^上半身3$/, /^上半身2$/, /spine[\s_-]?0?2/, /spine[\s_-]?0?3/, /spine1/], 0.60, 0.83, true);
+  const spine = findCenterJoint([/^spine$/, /^上半身$/, /spine[\s_-]?0?1/, /spine0/, /waist/, /^腰$/], 0.50, 0.75, false);
+  const pelvis = findCenterJoint([/^pelvis$/, /^hips?$/, /^下半身$/, /^腰$/, /c_hips/, /\bpelvis\b/, /\bhip\b/], 0.44, 0.64, false);
 
   const clavicle = findSidedPair([/clavicle/, /collar/, /shoulder/, /^肩$/], 0.74, 0.85, 0.04);
   let upperArm = findSidedPair([/upper[\s_-]?arm/, /uparm/, /arm_upper/, /arm_01/, /^arm$/, /^腕$/], 0.71, 0.84, 0.14);
@@ -418,12 +490,12 @@ export function extractValidatedSkeleton(model) {
     upperArm = clavicle;
   }
 
-  const forearm = findSidedPair([/fore[\s_-]?arm/, /lower[\s_-]?arm/, /elbow/, /arm_02/, /arm_lower/, /ひじ/], 0.44, 0.84, 0.16);
-  const hand = findSidedPair([/^hand$/, /hand/, /wrist/, /手首/], 0.34, 0.86, 0.18);
+  const forearm = findSidedPair([/fore[\s_-]?arm/, /lower[\s_-]?arm/, /elbow/, /arm_02/, /arm_lower/, /^ひじ$/, /^肘$/], 0.44, 0.84, 0.16);
+  const hand = findSidedPair([/^hand$/, /^手首$/, /^手$/, /hand/, /wrist/], 0.34, 0.86, 0.18);
 
-  const thigh = findSidedPair([/thigh/, /upper[\s_-]?leg/, /upleg/, /femur/, /leg_01/, /^leg$/, /^足$/], 0.43, 0.59, 0.06);
-  const calf = findSidedPair([/calf/, /lower[\s_-]?leg/, /shin/, /knee/, /leg_02/, /leg_lower/, /ひざ/, /^leg$/], 0.21, 0.37, 0.05);
-  const foot = findSidedPair([/^foot$/, /foot/, /ankle/, /足首/], 0.02, 0.16, 0.04);
+  const thigh = findSidedPair([/thigh/, /upper[\s_-]?leg/, /upleg/, /femur/, /leg_01/, /^leg$/, /^足$/, /^太もも$/], 0.43, 0.59, 0.06);
+  const calf = findSidedPair([/calf/, /lower[\s_-]?leg/, /shin/, /knee/, /leg_02/, /leg_lower/, /^ひざ$/, /^膝$/, /^leg$/], 0.21, 0.37, 0.05);
+  const foot = findSidedPair([/^foot$/, /^足首$/, /foot/, /ankle/], 0.02, 0.16, 0.04);
 
   const joints = {
     head, neck, chest, spine, pelvis,

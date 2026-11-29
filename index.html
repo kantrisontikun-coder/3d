@@ -53,7 +53,7 @@
   <div id="overlay-pins-layer" class="hidden"></div>
 
   <!-- Hidden File Inputs -->
-  <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
+  <input type="file" id="glb-input" accept=".glb,.gltf,.pmx" class="hidden" />
   <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
 
   <!-- Top Single-Row Compact Glass Action Bar -->
@@ -236,7 +236,7 @@
     <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง">รี</button>
   </aside>
 
-  <!-- Bottom-Left: Saved Models (IndexedDB) -->
+  <!-- Bottom-Left: Offline Saved Models (IndexedDB) + Online Character Catalog -->
   <div class="bottom-left-wrap">
     <div id="saved-models-panel" class="drawer-panel glass-surface custom-scroll hidden">
       <div class="drawer-header">
@@ -253,10 +253,69 @@
       </div>
     </div>
 
-    <button id="btn-saved-models" type="button" class="floating-pill glass-surface">
-      <span>โมเดลที่จำไว้</span>
-      <span id="saved-models-count" class="pill-count">0</span>
-    </button>
+    <div id="online-catalog-panel" class="drawer-panel online-panel glass-surface custom-scroll hidden">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-kicker">Online Character Catalog</div>
+          <div class="drawer-title">คลังตัวละครออนไลน์</div>
+        </div>
+        <button id="btn-online-close" type="button" class="icon-close-btn" aria-label="ปิดคลังออนไลน์">
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div id="online-tabs" class="online-tabs"></div>
+
+      <div class="online-filter-row">
+        <input id="online-search" type="search" class="atlas-search" placeholder="ค้นหาชื่อตัวละคร, ธาตุ, อาวุธ..." />
+        <button id="btn-online-skins" type="button" class="online-skin-toggle is-active">สกิน: แสดง</button>
+      </div>
+
+      <div id="online-custom-box" class="online-custom-box hidden">
+        <div class="custom-repo-form">
+          <input id="custom-repo-input" type="text" class="atlas-search" placeholder="owner/repo หรือ URL GitHub" />
+          <button id="btn-add-custom-repo" type="button" class="mini-link-btn is-accent">+ สแกน</button>
+        </div>
+        <div id="custom-repo-list" class="custom-repo-list custom-scroll"></div>
+      </div>
+
+      <div id="online-status-banner" class="online-status-banner hidden"></div>
+
+      <div class="online-meta-row">
+        <span id="online-catalog-count">0 รายการ</span>
+        <button id="btn-online-refresh" type="button" class="mini-link-btn">อัปเดตแคช</button>
+      </div>
+
+      <div id="online-catalog-grid" class="online-catalog-grid custom-scroll"></div>
+    </div>
+
+    <div class="pill-btn-row">
+      <button id="btn-saved-models" type="button" class="floating-pill glass-surface" title="โมเดลที่บันทึกในเครื่อง (ออฟไลน์)">
+        <span>ในเครื่อง</span>
+        <span id="saved-models-count" class="pill-count">0</span>
+      </button>
+      <button id="btn-online-catalog" type="button" class="floating-pill glass-surface" title="คลังโมเดลออนไลน์">
+        <span id="online-status-dot" class="status-dot is-online"></span>
+        <span>คลังออนไลน์</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Streaming Download Progress Bar Overlay -->
+  <div id="model-progress-bar" class="model-progress-bar glass-surface hidden" role="status" aria-live="polite">
+    <div class="progress-top">
+      <span id="progress-model-name" class="progress-title">กำลังโหลดโมเดล...</span>
+      <button id="btn-progress-cancel" type="button" class="mini-link-btn">ยกเลิก</button>
+    </div>
+    <div class="progress-track">
+      <div id="progress-fill" class="progress-fill"></div>
+    </div>
+    <div class="progress-bottom">
+      <span id="progress-stage-text">กำลังเตรียมข้อมูล...</span>
+      <span id="progress-pct" class="mono-val">0%</span>
+    </div>
   </div>
 
   <!-- Bottom-Right: Dark Background Studio + Precision Calibration & Layers -->
@@ -507,7 +566,8 @@
         สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes ควิซเคสผู้ป่วย และ Export Anki บนโมเดล 3D ทุกตัว 60fps
       </p>
       <div class="welcome-actions">
-        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์โมเดล (.glb / .gltf)</button>
+        <button id="btn-welcome-online" type="button" class="btn-hero-online">เลือกตัวละครออนไลน์ (WuWa / HSR / GI / ZZZ)</button>
+        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์จากเครื่อง (.glb / .gltf / .pmx)</button>
         <button id="btn-welcome-demo" type="button" class="btn-hero-secondary">ลองเล่นด้วยหุ่นตัวอย่างก่อน</button>
       </div>
     </div>

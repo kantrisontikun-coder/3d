@@ -166,11 +166,20 @@ export function analyzeRigTopology(model, allBones) {
     let leftLegBranch = null;
     let rightLegBranch = null;
 
-    // Inspect direct children (and 1-hop grandchildren in case a root-pelvis wrapper splits 1 hop below)
+    // Inspect direct children AND 1-hop grandchildren (handles MMD 腰 -> 下半身 -> 左足/右足!)
     const branchCandidates = [];
     for (const c of ch) {
+      const pc = posMap.get(c.uuid);
       const m = collectSubtreeMetrics(c, childrenMap, posMap, influenceMap);
-      branchCandidates.push({ bone: c, pos: posMap.get(c.uuid), m });
+      branchCandidates.push({ bone: c, pos: pc, m });
+
+      if (Math.abs(pc.x) < 0.09) {
+        const grandChildren = childrenMap.get(c.uuid) || [];
+        for (const gc of grandChildren) {
+          const mg = collectSubtreeMetrics(gc, childrenMap, posMap, influenceMap);
+          branchCandidates.push({ bone: gc, pos: posMap.get(gc.uuid), m: mg });
+        }
+      }
     }
 
     for (const bc of branchCandidates) {

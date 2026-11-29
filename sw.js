@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anatomy-probe-v2-2026-11-28';
+const CACHE_NAME = 'anatomy-probe-v3-2026-11-28';
 
 const APP_SHELL_URLS = [
   './',
@@ -45,6 +45,15 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Never intercept remote model binaries, textures, or GitHub API calls in Service Worker
+  if (
+    url.hostname === 'raw.githubusercontent.com' ||
+    url.hostname === 'api.github.com' ||
+    url.hostname === 'objects.githubusercontent.com'
+  ) {
+    return;
+  }
 
   // Network-First for App Shell (HTML, JS modules, CSS, manifest) so GitHub Pages updates immediately
   if (request.mode === 'navigate' || isAppShellRequest(url)) {

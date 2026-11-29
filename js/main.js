@@ -36,6 +36,7 @@ import {
 } from './storage/modelStore.js';
 import { hideInfoCard } from './ui/infoCard.js';
 import { refreshLayerInspector } from './ui/layerInspector.js';
+import { updateConnectivityUI } from './ui/onlineCatalogUI.js';
 import {
   bindUI,
   showToast,
@@ -219,6 +220,17 @@ async function bootstrap() {
     state.landmarksDirty = true;
     state.overlaysDirty = true;
   });
+
+  const handleNetStatusChange = () => {
+    updateConnectivityUI();
+    if (!navigator.onLine) {
+      showToast('ขณะนี้ออฟไลน์ — ยังใช้งานโมเดลในเครื่องและหุ่นตัวอย่างได้ปกติ');
+    } else {
+      showToast('กลับมาออนไลน์แล้ว — พร้อมใช้งานคลังโมเดลออนไลน์');
+    }
+  };
+  window.addEventListener('online', handleNetStatusChange);
+  window.addEventListener('offline', handleNetStatusChange);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

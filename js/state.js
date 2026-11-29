@@ -40,6 +40,8 @@ export const state = {
 
   // Model & skeleton state
   currentModelName: null,
+  currentCalibKey: null,
+  currentModelSource: 'demo', // 'demo' | 'local' | 'indexeddb' | 'online'
   currentModelIsDemo: false,
   hasSkeleton: false,
   validatedBoneCount: 0,
@@ -49,6 +51,12 @@ export const state = {
   silhouetteProfile: null,
   zTorsoMid: 0,
   calibBadgeText: 'Ready',
+
+  // Online Character Catalog state
+  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+  onlineActiveTab: 'ww',
+  onlineIncludeSkins: true,
+  onlineLoading: false,
 
   // Base anchors & live calibrated planes (normalized height = 1.75m)
   baseAnchors: null,
@@ -79,6 +87,14 @@ export const state = {
   meshRoleAuto: new Map(),     // mesh.uuid -> 'inner' | 'outer'
   meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
   outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite }
+
+  // Multi-material slot support (e.g., PMX single-SkinnedMesh with Material[])
+  hasMultiMaterialSlots: false,
+  materialRoleAuto: new Map(),      // Material -> 'inner' | 'outer'
+  materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'outer' | 'hidden'
+  materialRoleEffective: new Map(), // Material -> 'inner' | 'outer' | 'hidden'
+  materialSlotList: [],             // [{ index, mesh, material, name, autoRole }]
+  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible }
 
   // Projected overlays cache
   landmarkMarkers: [],

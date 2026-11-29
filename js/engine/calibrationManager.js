@@ -250,8 +250,9 @@ export function applyOffsetsAndRebuild() {
 }
 
 export function persistCurrentCalibration() {
-  if (!state.currentModelName) return;
-  saveModelCalibration(state.currentModelName, {
+  const calibKey = state.currentCalibKey || state.currentModelName;
+  if (!calibKey) return;
+  saveModelCalibration(calibKey, {
     presetKey: state.presetKey,
     hasManualCalib: state.hasManualCalib,
     manualCalibMode: state.manualCalibMode,

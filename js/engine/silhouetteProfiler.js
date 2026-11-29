@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { state } from '../state.js';
 
 const SLICE_STEP = 0.025; // 2.5 cm slices
 const Y_MIN = 0.72;
@@ -75,6 +76,33 @@ function extractCentralCluster(pts) {
   return sorted.slice(left, right + 1);
 }
 
+function getProfileVertexList(mesh) {
+  const mats = mesh.material;
+  const groups = mesh.geometry?.groups;
+  if (!Array.isArray(mats) || mats.length <= 1 || !groups || groups.length === 0 || !state.hasMultiMaterialSlots) {
+    return null;
+  }
+  const indexAttr = mesh.geometry.index;
+  const innerSet = new Set();
+  const nonOuterSet = new Set();
+
+  for (const g of groups) {
+    const mat = mats[g.materialIndex];
+    if (!mat) continue;
+    const role = state.materialRoleEffective.get(mat) || state.materialRoleAuto.get(mat) || 'auto';
+    if (role === 'outer' || role === 'hidden') continue;
+    const target = role === 'inner' ? innerSet : nonOuterSet;
+    const end = g.start + g.count;
+    for (let j = g.start; j < end; j++) {
+      target.add(indexAttr ? indexAttr.getX(j) : j);
+    }
+  }
+  if (innerSet.size >= 150) return Array.from(innerSet);
+  if (nonOuterSet.size >= 150) return Array.from(nonOuterSet);
+  if (innerSet.size > 0) return Array.from(innerSet);
+  return null;
+}
+
 /**
  * Builds a 3D cross-sectional torso & neck silhouette profile from posed mesh vertices.
  */
@@ -87,22 +115,27 @@ export function buildSilhouetteProfile(targetMeshes, boneGroupMap, fallbackHalfW
   }));
 
   let totalVerts = 0;
-  targetMeshes.forEach((m) => {
-    totalVerts += m.geometry?.attributes?.position?.count || 0;
+  const meshData = targetMeshes.map((m) => {
+    const posAttr = m.geometry?.attributes?.position;
+    if (!posAttr) return { m, posAttr: null, allowed: null };
+    const allowed = getProfileVertexList(m);
+    totalVerts += allowed ? allowed.length : posAttr.count;
+    return { m, posAttr, allowed };
   });
   const stride = Math.max(1, Math.floor(totalVerts / 24000));
   const v = new THREE.Vector3();
 
-  for (const mesh of targetMeshes) {
-    const posAttr = mesh.geometry?.attributes?.position;
+  for (const { m: mesh, posAttr, allowed } of meshData) {
     if (!posAttr) continue;
     const isSkinned = Boolean(mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function');
     if (!isSkinned && /uarm|farm|hand|upperarm|forearm|shoulder/i.test(mesh.name || '')) {
       continue;
     }
     const hasWeights = isSkinned && boneGroupMap && boneGroupMap.size > 0;
+    const len = allowed ? allowed.length : posAttr.count;
 
-    for (let i = 0; i < posAttr.count; i += stride) {
+    for (let idx = 0; idx < len; idx += stride) {
+      const i = allowed ? allowed[idx] : idx;
       if (isSkinned) {
         mesh.getVertexPosition(i, v);
       } else {

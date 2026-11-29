@@ -124,6 +124,39 @@ export function sampleHitBoneGroup(hit) {
   };
 }
 
+function getHitMaterial(hit) {
+  const obj = hit?.object;
+  if (!obj) return null;
+  const mat = obj.material;
+  if (Array.isArray(mat)) {
+    const idx = hit.face?.materialIndex ?? 0;
+    return mat[idx] || mat[0] || null;
+  }
+  return mat || null;
+}
+
+function isHitInnerSurface(hit) {
+  const obj = hit?.object;
+  if (!obj) return false;
+  if (Array.isArray(obj.material) && obj.material.length > 1 && state.hasMultiMaterialSlots) {
+    const mat = getHitMaterial(hit);
+    if (!mat) return false;
+    const role = state.materialRoleEffective.get(mat) || state.materialRoleAuto.get(mat) || 'auto';
+    return role === 'inner';
+  }
+  return state.innerMeshes.includes(obj);
+}
+
+function hasAnyInnerTarget() {
+  if (state.innerMeshes.length > 0) return true;
+  if (state.hasMultiMaterialSlots) {
+    for (const role of state.materialRoleEffective.values()) {
+      if (role === 'inner') return true;
+    }
+  }
+  return false;
+}
+
 function makePickResult(hit, depthBadge) {
   const rawNormal = computeRawOutwardNormal(hit);
   const toCam = camera.position.clone().sub(hit.point).normalize();
@@ -144,18 +177,23 @@ function makePickResult(hit, depthBadge) {
  * - Prevents hollow/open-back clothes from piercing through empty space to hit the inner back wall,
  *   even when X-Ray Clothes mode is enabled!
  * - Compensates negative-determinant mirrored transforms when verifying camera-facing outward normals.
+ * - Filters hidden multi-material face groups (`material.visible === false`) ignored by Mesh.raycast().
  */
 export function performSmartRaycast(ndc) {
   raycaster.setFromCamera(ndc, camera);
   const visibleAll = state.allMeshes.filter((m) => m.visible);
   if (visibleAll.length === 0) return null;
 
-  const allHits = raycaster.intersectObjects(visibleAll, false);
+  const rawHits = raycaster.intersectObjects(visibleAll, false);
+  const allHits = rawHits.filter((h) => {
+    const m = getHitMaterial(h);
+    return !m || m.visible !== false;
+  });
   if (allHits.length === 0) return null;
 
   const frontHit = allHits[0];
   const dFront = frontHit.distance;
-  const frontIsInner = state.innerMeshes.includes(frontHit.object);
+  const frontIsInner = isHitInnerSurface(frontHit);
 
   if (frontIsInner) {
     return makePickResult(frontHit, 'ผิวหนังโดยตรง');
@@ -163,12 +201,12 @@ export function performSmartRaycast(ndc) {
 
   // Probe inner skin behind frontmost clothing within strict ceiling (6.0cm in X-Ray, 5.5cm normal)
   const maxDepthDelta = state.xrayClothes ? 0.060 : 0.055;
-  if (state.innerMeshes.length > 0) {
+  if (hasAnyInnerTarget()) {
     for (let i = 1; i < allHits.length; i++) {
       const cand = allHits[i];
       const delta = cand.distance - dFront;
       if (delta > maxDepthDelta) break;
-      if (!state.innerMeshes.includes(cand.object)) continue;
+      if (!isHitInnerSurface(cand)) continue;
 
       const rawN = computeRawOutwardNormal(cand);
       const toCam = camera.position.clone().sub(cand.point).normalize();
