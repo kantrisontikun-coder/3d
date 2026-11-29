@@ -50,6 +50,7 @@ import {
   closeAllDrawers,
   hideOverlayInfoCard,
 } from './ui/uiController.js';
+import { initWorkspaceLayout } from './features/workspaceLayout.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -214,6 +215,7 @@ async function bootstrap() {
   setOnCalibrationChanged(() => refreshActiveOverlays());
   bindUI();
   syncBackgroundStudioUI();
+  initWorkspaceLayout();
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove, { passive: true });

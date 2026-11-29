@@ -1756,3 +1756,186 @@ html[data-perf="lite"] .glass-surface {
     font-size: 9.5px;
   }
 }
+
+/* =========================================================================
+   7. IPAD LANDSCAPE & DESKTOP WORKSPACE SIDE-PANEL LAYOUT + SAFE AREA
+   ========================================================================= */
+.top-header {
+  padding-left: calc(8px + env(safe-area-inset-left));
+  padding-right: calc(8px + env(safe-area-inset-right));
+}
+
+@media (min-width: 768px) and (orientation: landscape), (min-width: 900px) {
+  :root {
+    --side-panel-w: clamp(320px, 31vw, 372px);
+    --side-panel-top: calc(64px + env(safe-area-inset-top));
+    --side-panel-bottom: calc(64px + env(safe-area-inset-bottom));
+    --side-panel-edge-l: calc(16px + env(safe-area-inset-left));
+    --side-panel-edge-r: calc(16px + env(safe-area-inset-right));
+  }
+
+  .bottom-left-wrap {
+    left: var(--side-panel-edge-l);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-right-wrap {
+    right: var(--side-panel-edge-r);
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+
+  .bottom-left-wrap:has(.drawer-panel:not(.hidden)),
+  .bottom-right-wrap:has(.drawer-panel:not(.hidden)),
+  .bottom-left-wrap.has-open-drawer,
+  .bottom-right-wrap.has-open-drawer {
+    z-index: 34;
+  }
+
+  /* Quick Camera Strip shifts left smoothly when right side-panel is open */
+  .cam-strip {
+    right: var(--side-panel-edge-r);
+    transition: right 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  body.has-right-sidepanel .cam-strip {
+    right: calc(var(--side-panel-edge-r) + var(--side-panel-w) + 12px);
+  }
+
+  /* Floating Calibration & Quiz Banners stay centered in free viewport space */
+  .floating-banner {
+    left: calc(50% + var(--workspace-shift-x, 0px));
+    transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Left Side-Panel: Atlas (TOC) */
+  .atlas-drawer {
+    top: var(--side-panel-top);
+    bottom: var(--side-panel-bottom);
+    left: var(--side-panel-edge-l);
+    right: auto;
+    transform: none;
+    width: var(--side-panel-w);
+    max-height: none;
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.80);
+  }
+
+  .atlas-drawer .atlas-list {
+    flex: 1;
+    min-height: 0;
+  }
+
+  /* Left Side-Panel: Saved Models (IndexedDB) */
+  #saved-models-panel {
+    position: fixed;
+    top: var(--side-panel-top);
+    bottom: var(--side-panel-bottom);
+    left: var(--side-panel-edge-l);
+    right: auto;
+    width: var(--side-panel-w);
+    max-height: none;
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.82);
+  }
+
+  #saved-models-panel .saved-models-list {
+    flex: 1;
+    min-height: 110px;
+    max-height: none;
+  }
+
+  /* Right Side-Panel: Calibration/Layers & Background Studio */
+  #offset-panel,
+  #bg-panel {
+    position: fixed;
+    top: var(--side-panel-top);
+    bottom: var(--side-panel-bottom);
+    right: var(--side-panel-edge-r);
+    left: auto;
+    width: var(--side-panel-w);
+    max-height: none;
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.82);
+  }
+
+  #offset-panel #tab-layers-body {
+    flex: 1;
+    min-height: 0;
+  }
+
+  #offset-panel .layer-list {
+    flex: 1;
+    min-height: 140px;
+    max-height: none;
+  }
+
+  /* Right Side-Panel: Clinical Overlays Menu */
+  #overlay-menu-panel {
+    top: var(--side-panel-top);
+    right: var(--side-panel-edge-r);
+    left: auto;
+    transform: none;
+    width: var(--side-panel-w);
+    max-height: calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.82);
+  }
+
+  /* Right Side-Panel: Anatomy Info Card */
+  #info-card {
+    top: var(--side-panel-top);
+    bottom: var(--side-panel-bottom);
+    right: var(--side-panel-edge-r);
+    left: auto;
+    width: var(--side-panel-w);
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    transform: none;
+  }
+
+  #info-card.card-hidden {
+    transform: translateX(calc(100% + 28px));
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  #info-card.card-visible {
+    transform: translateX(0);
+    opacity: 1;
+    pointer-events: none;
+  }
+
+  #info-card.card-visible .info-card-inner {
+    pointer-events: auto;
+  }
+
+  #info-card .info-card-inner {
+    max-height: 100%;
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.82);
+  }
+
+  #info-card .drag-handle {
+    display: none;
+  }
+
+  /* Right Side-Panel: Clinical Overlay Info Card */
+  #overlay-info-card {
+    top: var(--side-panel-top);
+    bottom: auto;
+    right: var(--side-panel-edge-r);
+    left: auto;
+    transform: none;
+    width: var(--side-panel-w);
+    max-height: calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    border-radius: 20px;
+    background: rgba(12, 11, 16, 0.82);
+  }
+
+  #overlay-info-card .overlay-card-body {
+    max-height: 44dvh;
+  }
+}
+
