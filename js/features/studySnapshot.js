@@ -11,6 +11,7 @@ import {
 } from '../engine/sceneManager.js';
 import { resolveZone3DPoint as baseResolveZone3DPoint } from '../engine/anatomyClassifier.js';
 import { resolveSmartZone3DPoint } from './precisionAnchors.js';
+import { getSketchOverlayCanvas } from './sketchOverlay.js';
 
 function resolveZone3DPoint(zoneId) {
   return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
@@ -159,6 +160,12 @@ export async function captureStudyCardSnapshot(zoneId, { occlusion = false } = {
 
   // 2. Draw crisp 3D WebGL frame
   ctx.drawImage(srcCanvas, 0, 0, outW, outH);
+
+  // 2b. Composite visible iPad/Desktop Sketch Overlay strokes if present
+  const sketchCanvas = getSketchOverlayCanvas();
+  if (sketchCanvas && sketchCanvas.width > 0 && sketchCanvas.height > 0) {
+    ctx.drawImage(sketchCanvas, 0, 0, outW, outH);
+  }
 
   // 3. Project active surface pin coordinate onto output canvas
   const pin = getPinScreenPosition(zoneId, outW, outH);

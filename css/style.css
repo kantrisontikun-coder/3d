@@ -2771,4 +2771,149 @@ html[data-perf="lite"] .glass-surface {
   }
 }
 
+/* =========================================================================
+   19. IPAD SKETCH DRAWING OVERLAY & FLOATING TOOLBAR (v3.0)
+   ========================================================================= */
+.sketch-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  z-index: 15;
+  pointer-events: none;
+  touch-action: auto;
+}
+
+.sketch-canvas.is-drawing {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.cam-divider {
+  width: 18px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.14);
+  margin: 1px auto;
+}
+
+.sketch-toggle-btn {
+  position: relative;
+}
+
+.sketch-toggle-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.sketch-toggle-btn.is-active {
+  background: rgba(244, 63, 94, 0.28);
+  border-color: rgba(244, 63, 94, 0.72);
+  color: #fff;
+}
+
+.sketch-toggle-btn.has-ink::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #fbbf24;
+  box-shadow: 0 0 6px rgba(251, 191, 36, 0.9);
+}
+
+.sketch-toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 36;
+  max-width: calc(100vw - 16px);
+  padding: 5px 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-light);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.75);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sketch-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sketch-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.sketch-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.sketch-swatch.is-active {
+  transform: scale(1.16);
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28);
+}
+
+.sketch-tool-btn {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4e4e7;
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: all 0.14s ease;
+}
+
+.sketch-tool-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+
+.sketch-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.sketch-tool-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.sketch-tool-btn.is-done {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: rgba(16, 185, 129, 0.58);
+  color: #6ee7b7;
+}
+
+@media (max-width: 400px) {
+  .sketch-toolbar {
+    border-radius: 16px;
+    padding: 6px;
+    gap: 4px;
+    bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .sketch-sep {
+    display: none;
+  }
+}
+
+
 

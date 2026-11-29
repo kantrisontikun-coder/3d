@@ -5,6 +5,7 @@ import {
   scene,
   camera,
   renderer,
+  controls,
   clearGroupDeep,
   stepScene,
   requestRender,
@@ -86,12 +87,17 @@ import {
   updateOrientationGizmo,
   resetAnatomicalPlanesOnModelChange,
 } from './features/anatomicalPlanes.js';
+import {
+  initSketchOverlayUI,
+  isSketchModeActive,
+} from './features/sketchOverlay.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
 let rafId = null;
 
 function onPointerDown(e) {
+  if (isSketchModeActive()) return;
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   pointerMap.set(e.pointerId, {
     startX: e.clientX,
@@ -124,6 +130,7 @@ function onPointerUp(e) {
   const rec = pointerMap.get(e.pointerId);
   if (!rec) return;
   pointerMap.delete(e.pointerId);
+  if (isSketchModeActive()) return;
 
   if (gestureWasMulti || pointerMap.size > 0) {
     if (pointerMap.size === 0) gestureWasMulti = false;
@@ -286,6 +293,10 @@ async function bootstrap() {
   bindUI();
   syncBackgroundStudioUI();
   initWorkspaceLayout();
+  initSketchOverlayUI({
+    getControls: () => controls,
+    showToast,
+  });
 
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('pointermove', onPointerMove, { passive: true });

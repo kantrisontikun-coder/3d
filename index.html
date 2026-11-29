@@ -44,6 +44,9 @@
   <!-- 3D Interactive Viewport -->
   <div id="canvas-wrap"></div>
 
+  <!-- iPad / Desktop 2D Sketch Overlay Canvas (pointer-events active ONLY in draw mode) -->
+  <canvas id="sketch-canvas" class="sketch-canvas hidden" aria-label="กระดานวาดเส้นทับหน้าจอ"></canvas>
+
   <!-- 2D Projected Landmarks + SVG Leader Lines -->
   <svg id="landmarks-lines" class="hidden" aria-hidden="true"></svg>
   <div id="landmarks-layer" class="hidden"></div>
@@ -385,14 +388,44 @@
     </div>
   </section>
 
-  <!-- Quick Camera Views Strip -->
-  <aside class="cam-strip glass-surface" aria-label="มุมกล้องด่วน">
-    <button type="button" class="cam-btn" data-cam-view="front" title="ด้านหน้า">หน้า</button>
-    <button type="button" class="cam-btn" data-cam-view="back" title="ด้านหลัง">หลัง</button>
-    <button type="button" class="cam-btn" data-cam-view="left" title="ข้างซ้าย">ซ้าย</button>
-    <button type="button" class="cam-btn" data-cam-view="right" title="ข้างขวา">ขวา</button>
-    <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง">รี</button>
+  <!-- Quick Camera Views Strip + Compact iPad Sketch Pen Toggle -->
+  <aside class="cam-strip glass-surface" aria-label="มุมกล้องด่วนและปากกาวาด">
+    <button type="button" class="cam-btn" data-cam-view="front" title="ด้านหน้า (กด 1)">หน้า</button>
+    <button type="button" class="cam-btn" data-cam-view="back" title="ด้านหลัง (กด 2)">หลัง</button>
+    <button type="button" class="cam-btn" data-cam-view="left" title="ข้างซ้าย (กด 3)">ซ้าย</button>
+    <button type="button" class="cam-btn" data-cam-view="right" title="ข้างขวา (กด 4)">ขวา</button>
+    <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง (กด 5)">รี</button>
+    <div class="cam-divider" aria-hidden="true"></div>
+    <button id="btn-sketch-toggle" type="button" class="cam-btn sketch-toggle-btn" title="ปากกาวาดทับหน้าจอ (กด D)" aria-label="เปิด/ปิดปากกาวาด">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z" />
+      </svg>
+    </button>
   </aside>
+
+  <!-- Compact Floating iPad Sketch Toolbar (visible only while drawing) -->
+  <div id="sketch-toolbar" class="sketch-toolbar glass-surface hidden" role="toolbar" aria-label="แถบเครื่องมือปากกาวาด">
+    <div class="sketch-group">
+      <button type="button" class="sketch-swatch is-active" data-sketch-color="#f43f5e" style="background:#f43f5e" title="สีแดง" aria-label="สีแดง"></button>
+      <button type="button" class="sketch-swatch" data-sketch-color="#38bdf8" style="background:#38bdf8" title="สีฟ้า" aria-label="สีฟ้า"></button>
+      <button type="button" class="sketch-swatch" data-sketch-color="#fbbf24" style="background:#fbbf24" title="สีเหลือง" aria-label="สีเหลือง"></button>
+      <button type="button" class="sketch-swatch" data-sketch-color="#f8fafc" style="background:#f8fafc" title="สีขาว" aria-label="สีขาว"></button>
+    </div>
+    <div class="sketch-sep" aria-hidden="true"></div>
+    <div class="sketch-group">
+      <button type="button" class="sketch-tool-btn" data-sketch-size="2.5" title="หัวเล็ก">S</button>
+      <button type="button" class="sketch-tool-btn is-active" data-sketch-size="4.5" title="หัวกลาง">M</button>
+      <button type="button" class="sketch-tool-btn" data-sketch-size="8" title="หัวหนา">L</button>
+      <button id="btn-sketch-eraser" type="button" class="sketch-tool-btn" title="ยางลบ">ลบ</button>
+    </div>
+    <div class="sketch-sep" aria-hidden="true"></div>
+    <div class="sketch-group">
+      <button id="btn-sketch-undo" type="button" class="sketch-tool-btn" title="ย้อนกลับ 1 ขั้น" disabled>↶</button>
+      <button id="btn-sketch-clear" type="button" class="sketch-tool-btn" title="ล้างทั้งหมด" disabled>ล้าง</button>
+      <button id="btn-sketch-visibility" type="button" class="sketch-tool-btn" title="ซ่อนหรือคงลายเส้นไว้">ซ่อนเส้น</button>
+      <button id="btn-sketch-done" type="button" class="sketch-tool-btn is-done" title="ปิดโหมดวาด (หมุนหุ่นได้ปกติ)">เสร็จ</button>
+    </div>
+  </div>
 
   <!-- Bottom-Left: Offline Saved Models (IndexedDB) -->
   <div class="bottom-left-wrap">
