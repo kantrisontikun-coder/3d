@@ -16,6 +16,10 @@ import {
   saveModelPinOverrides,
   sanitizeModelPinOverridesMap,
 } from './pinOverrides.js';
+import {
+  loadSm2ScheduleMap,
+  saveAllSm2ScheduleMap,
+} from './studyHelpers.js';
 
 export const PROFILE_SCHEMA_VERSION = 1;
 const USER_NOTES_KEY = 'AnatomyProbeUserNotes_v1';
@@ -168,7 +172,23 @@ function sanitizeQuizStats(raw) {
     const correctCount = Math.max(0, Math.floor(Number(rec.correctCount) || 0));
     const lastWrongAt = Math.max(0, Math.floor(Number(rec.lastWrongAt) || 0));
     const lastSeen = Math.max(0, Math.floor(Number(rec.lastSeen) || 0));
-    out[zoneId] = { attempts, wrongCount, correctCount, lastWrongAt, lastSeen };
+    const clean = { attempts, wrongCount, correctCount, lastWrongAt, lastSeen };
+
+    // Optional SM-2 Lite fields (backward-compatible with older .json profiles)
+    if (typeof rec.repetitions === 'number' && Number.isFinite(rec.repetitions)) {
+      clean.repetitions = Math.max(0, Math.floor(rec.repetitions));
+    }
+    if (typeof rec.interval === 'number' && Number.isFinite(rec.interval)) {
+      clean.interval = Math.max(1, Math.min(365, Math.round(rec.interval)));
+    }
+    if (typeof rec.easeFactor === 'number' && Number.isFinite(rec.easeFactor)) {
+      clean.easeFactor = Number(clampFinite(rec.easeFactor, 1.3, 3.0, 2.5).toFixed(2));
+    }
+    if (typeof rec.nextReviewAt === 'number' && Number.isFinite(rec.nextReviewAt) && rec.nextReviewAt > 0) {
+      clean.nextReviewAt = Math.floor(rec.nextReviewAt);
+    }
+
+    out[zoneId] = clean;
   }
   return out;
 }
@@ -409,7 +429,7 @@ export function mergeProfileData(existing = {}, incoming = {}) {
     );
   }
 
-  // 5. Merge Quiz Stats (keep higher cumulative progress per zone)
+  // 5. Merge Quiz Stats (keep higher cumulative progress per zone + newer SM-2 schedule)
   const mergedQuizStats = { ...curStats };
   let importedStatsCount = 0;
   for (const [zoneId, rec] of Object.entries(inStats)) {
@@ -417,13 +437,28 @@ export function mergeProfileData(existing = {}, incoming = {}) {
     if (!prev) {
       mergedQuizStats[zoneId] = { ...rec };
     } else {
-      mergedQuizStats[zoneId] = {
+      const mergedRec = {
         attempts: Math.max(prev.attempts || 0, rec.attempts || 0),
         correctCount: Math.max(prev.correctCount || 0, rec.correctCount || 0),
         wrongCount: Math.max(prev.wrongCount || 0, rec.wrongCount || 0),
         lastWrongAt: Math.max(prev.lastWrongAt || 0, rec.lastWrongAt || 0),
         lastSeen: Math.max(prev.lastSeen || 0, rec.lastSeen || 0),
       };
+      const recHasSm2 = Number.isFinite(rec.nextReviewAt) && rec.nextReviewAt > 0;
+      const prevHasSm2 = Number.isFinite(prev.nextReviewAt) && prev.nextReviewAt > 0;
+      const sm2Src =
+        recHasSm2 && (!prevHasSm2 || (rec.lastSeen || 0) >= (prev.lastSeen || 0))
+          ? rec
+          : prevHasSm2
+            ? prev
+            : null;
+      if (sm2Src) {
+        mergedRec.repetitions = sm2Src.repetitions ?? 0;
+        mergedRec.interval = sm2Src.interval ?? 1;
+        mergedRec.easeFactor = sm2Src.easeFactor ?? 2.5;
+        mergedRec.nextReviewAt = sm2Src.nextReviewAt;
+      }
+      mergedQuizStats[zoneId] = mergedRec;
     }
     importedStatsCount++;
   }
@@ -517,15 +552,25 @@ async function readCurrentDeviceSnapshot() {
     xrayHair: state.xrayHair,
   });
 
+  const sm2Map = loadSm2ScheduleMap();
   const quizStats = {};
   for (const [zoneId, rec] of statsMap.entries()) {
     if (!isSafeKey(zoneId)) continue;
+    const sm2 = sm2Map[zoneId];
     quizStats[zoneId] = {
       attempts: rec.attempts || 0,
       wrongCount: rec.wrongCount || 0,
       correctCount: rec.correctCount || 0,
       lastWrongAt: rec.lastWrongAt || 0,
       lastSeen: rec.lastSeen || 0,
+      ...(sm2 && Number.isFinite(sm2.nextReviewAt)
+        ? {
+            repetitions: sm2.repetitions || 0,
+            interval: sm2.interval || 1,
+            easeFactor: sm2.easeFactor || 2.5,
+            nextReviewAt: sm2.nextReviewAt,
+          }
+        : {}),
     };
   }
 
@@ -642,15 +687,29 @@ export async function importSettingsProfileFile(file) {
     writeTasks.push(setZoneBookmark(zoneId, true));
   }
 
+  const nextSm2Map = loadSm2ScheduleMap();
+  let sm2Updated = false;
   for (const zoneId of Object.keys(validation.data.quizStats)) {
     const rec = merged.quizStats[zoneId];
     if (rec) {
       state.studyStats.set(zoneId, { zoneId, ...rec });
       writeTasks.push(saveStudyStatRecord(zoneId, rec));
+      if (Number.isFinite(rec.nextReviewAt) && rec.nextReviewAt > 0) {
+        nextSm2Map[zoneId] = {
+          repetitions: rec.repetitions || 0,
+          interval: rec.interval || 1,
+          easeFactor: rec.easeFactor || 2.5,
+          nextReviewAt: rec.nextReviewAt,
+        };
+        sm2Updated = true;
+      }
     }
   }
 
   await Promise.all(writeTasks);
+  if (sm2Updated) {
+    saveAllSm2ScheduleMap(nextSm2Map);
+  }
 
   if (Object.keys(merged.preferences).length > 0) {
     saveUserPrefs(merged.preferences);

@@ -27,6 +27,12 @@ import {
   stopBellRingerExam,
   isBellRingerActive,
 } from '../features/bellRingerExam.js';
+import {
+  computeSm2ReviewUpdate,
+  getDueTodayZoneIds,
+  saveSm2ScheduleEntry,
+  syncDueTodayBadgeUI,
+} from '../features/studyHelpers.js';
 
 function resolveZone3DPoint(zoneId) {
   return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
@@ -113,6 +119,7 @@ export function initQuizUI({ showToast }) {
   }
 
   updateQuizStatsUI();
+  syncDueTodayBadgeUI(state.studyStats);
 
   document.getElementById('btn-quiz-skip')?.addEventListener('click', () => {
     pickNextQuizQuestion(showToast);
@@ -187,6 +194,32 @@ export function updateQuizStatsUI() {
 }
 
 function getCandidatePool(showToast = null) {
+  if (state.quizType === 'due_today') {
+    const dueZoneIds = getDueTodayZoneIds(state.studyStats, ANATOMY_ZONES, {
+      category: state.quizCategory,
+    });
+    const dueEntries = [];
+    for (const zoneId of dueZoneIds) {
+      const vig = CLINICAL_VIGNETTES.find((v) => v.zone === zoneId);
+      const dir = QUIZ_POOL.find((q) => q.zone === zoneId);
+      const clin = CLINICAL_QUIZ_TARGETS.find((c) => c.zone === zoneId);
+      const item = (state.quizDirection === 'find_on_model' && vig)
+        ? { zone: zoneId, cat: vig.cat, ask: vig.stem, reasoning: vig.reasoning, isVignette: true }
+        : clin
+          ? { zone: zoneId, cat: clin.cat, ask: clin.ask, radius: clin.radius, isVignette: false }
+          : dir
+            ? { ...dir, isVignette: false }
+            : { zone: zoneId, cat: ANATOMY_ZONES[zoneId].cat, ask: `${ANATOMY_ZONES[zoneId].th} (${ANATOMY_ZONES[zoneId].en})`, isVignette: false };
+      dueEntries.push(item);
+    }
+    if (dueEntries.length > 0) {
+      return dueEntries;
+    }
+    if (showToast) {
+      showToast('ยังไม่มีข้อที่ถึงรอบทวนวันนี้ (SM-2) — สลับไปชุดรวมให้ชั่วคราว');
+    }
+  }
+
   if (state.quizType === 'weak') {
     const weakZoneIds = buildWeakSpotZoneIds(state.studyStats, ANATOMY_ZONES, state.quizCategory);
     const weakEntries = [];
@@ -242,14 +275,20 @@ function getCandidatePool(showToast = null) {
 }
 
 function recordAttemptStat(targetZoneId, isCorrect) {
+  const now = Date.now();
   const prevStat = state.studyStats.get(targetZoneId);
-  const nextStat = updateZoneMasteryStat(prevStat, targetZoneId, isCorrect, Date.now());
+  const baseStat = updateZoneMasteryStat(prevStat, targetZoneId, isCorrect, now);
+  const sm2 = computeSm2ReviewUpdate(prevStat, isCorrect, now);
+  const nextStat = { ...baseStat, ...sm2 };
+
   state.studyStats.set(targetZoneId, nextStat);
+  saveSm2ScheduleEntry(targetZoneId, sm2);
+  syncDueTodayBadgeUI(state.studyStats);
   if (onStatsUpdatedCb) onStatsUpdatedCb();
 
   recordZoneStudyResult(targetZoneId, isCorrect).then((updated) => {
     if (updated) {
-      state.studyStats.set(targetZoneId, updated);
+      state.studyStats.set(targetZoneId, { ...updated, ...sm2 });
     }
   });
 }

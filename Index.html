@@ -282,11 +282,12 @@
       </div>
 
       <div id="quiz-standard-body">
-        <div id="quiz-type-bar" class="quiz-type-bar is-4col">
+        <div id="quiz-type-bar" class="quiz-type-bar is-wrap">
           <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">จุดตรง + คลินิก</button>
           <button type="button" class="quiz-type-btn" data-quiz-type="vignette">เคสผู้ป่วย</button>
           <button type="button" class="quiz-type-btn" data-quiz-type="referred_case">เคสปวดร้าว</button>
           <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดอ่อน</button>
+          <button type="button" class="quiz-type-btn is-due" data-quiz-type="due_today">ทวนวันนี้ <span id="quiz-due-count" class="due-badge">0</span></button>
         </div>
         <div id="quiz-cat-bar" class="quiz-cats"></div>
         <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
@@ -655,7 +656,15 @@
               <span id="card-depth-badge" class="badge is-depth">พื้นผิวตรงจุด</span>
             </div>
             <h2 id="card-title-th" class="info-title-th">ลิ้นปี่</h2>
-            <p id="card-title-en" class="info-title-en">Epigastric Region</p>
+            <div class="info-title-en-row">
+              <p id="card-title-en" class="info-title-en">Epigastric Region</p>
+              <button id="btn-tts-pronounce" type="button" class="tts-btn" title="ฟังเสียงอ่านศัพท์แพทย์ (en-US)" aria-label="ฟังเสียงอ่านศัพท์ภาษาอังกฤษ">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H3v6h3l5 4V5z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15.54 8.46a5 5 0 010 7.07M18.36 5.64a9 9 0 010 12.72" />
+                </svg>
+              </button>
+            </div>
           </div>
           <div class="info-head-actions">
             <button id="btn-pin-override" type="button" class="pin-edit-btn" title="ปรับตำแหน่งจุดนี้ (ย้ายหมุด)" aria-label="ปรับตำแหน่งจุดนี้">
@@ -705,6 +714,16 @@
           <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
           <div><strong style="color:var(--accent-text)">Clinical Pearl: </strong><span id="card-pearl">-</span></div>
         </div>
+        <details id="exam-pitfall-box" class="exam-pitfall-box hidden">
+          <summary class="exam-pitfall-summary">
+            <span class="exam-pitfall-kicker">⚠ จุดที่มักจำสลับ (Exam Pitfall)</span>
+            <span id="exam-pitfall-pair" class="exam-pitfall-pair">-</span>
+          </summary>
+          <div class="exam-pitfall-body">
+            <p id="exam-pitfall-compare" class="exam-pitfall-compare">-</p>
+            <p class="exam-pitfall-tip-row"><strong>ทริกออกสอบ: </strong><span id="exam-pitfall-tip">-</span></p>
+          </div>
+        </details>
         <div class="zone-note-box">
           <div class="zone-note-head">
             <label for="zone-note-input" class="clinical-label" style="margin-bottom:0">ช็อตโน้ตส่วนตัว (ทริกจำ / จุดออกสอบ)</label>

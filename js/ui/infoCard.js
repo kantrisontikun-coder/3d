@@ -12,6 +12,10 @@ import {
   resetZonePinOverride,
   syncPinOverrideCardUI,
 } from '../features/pinOverrides.js';
+import {
+  initMedicalTtsUI,
+  syncExamPitfallUI,
+} from '../features/studyHelpers.js';
 
 let currentCardZoneId = null;
 let onBookmarkChangedCb = null;
@@ -26,6 +30,7 @@ export function getCurrentCardZoneId() {
 
 export function initInfoCard({ showToast, onNotesChanged, onBeforePinRelocate } = {}) {
   initZoneNotesUI({ onNotesChanged });
+  initMedicalTtsUI({ showToast });
 
   document.getElementById('btn-pin-override')?.addEventListener('click', () => {
     if (!currentCardZoneId) return;
@@ -125,6 +130,7 @@ export function showInfoCard(zoneId, result, depthBadge) {
   syncBookmarkButton();
   syncZoneNoteUI(zoneId);
   syncPinOverrideCardUI(zoneId);
+  syncExamPitfallUI(zoneId);
 
   const card = document.getElementById('info-card');
   card.classList.remove('card-hidden');

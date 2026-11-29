@@ -91,6 +91,7 @@ import {
   initSketchOverlayUI,
   isSketchModeActive,
 } from './features/sketchOverlay.js';
+import { hydrateSm2OntoStudyStats } from './features/studyHelpers.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -250,6 +251,7 @@ async function bootstrap() {
     getAllBookmarks(),
   ]);
   state.studyStats = studyStats;
+  hydrateSm2OntoStudyStats(state.studyStats);
   state.bookmarks = bookmarks;
 
   const canvasWrap = document.getElementById('canvas-wrap');

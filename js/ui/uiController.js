@@ -97,6 +97,15 @@ import {
   rebuildAnatomicalPlanes,
   resetAnatomicalPlanesOnModelChange,
 } from '../features/anatomicalPlanes.js';
+import {
+  toggleSketchMode,
+  setSketchMode,
+  isSketchModeActive,
+} from '../features/sketchOverlay.js';
+import {
+  initKeyboardShortcuts,
+  syncDueTodayBadgeUI,
+} from '../features/studyHelpers.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -1310,8 +1319,39 @@ export function bindUI() {
         syncOverlayMenuUI();
         rebuildFeatureOverlays();
       }
+      syncDueTodayBadgeUI(state.studyStats);
       renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
       await refreshSavedModelsUI();
+    },
+  });
+
+  // iPad Hardware Keyboard & Desktop Shortcuts (ignored while typing in inputs/textareas)
+  initKeyboardShortcuts({
+    onCameraPreset: (view) => {
+      if (!getActiveModelGroup()) return;
+      setCameraPreset(view);
+    },
+    onToggleXray: () => {
+      document.getElementById('btn-xray-clothes')?.click();
+    },
+    onToggleMatteClay: () => {
+      document.getElementById('btn-toggle-matte-clay')?.click();
+    },
+    onToggleSketch: () => {
+      toggleSketchMode({ notify: true });
+    },
+    onEscape: () => {
+      if (isSketchModeActive()) {
+        setSketchMode(false, { notify: true });
+        return;
+      }
+      cancelPinRelocate(false);
+      cancelLandmarkWizard(false);
+      if (state.manualCalibStep > 0) cancelManualCalibration(null);
+      if (state.quizMode) setQuizActive(false);
+      closeAllDrawers();
+      hideInfoCard();
+      hideOverlayInfoCard();
     },
   });
 }
