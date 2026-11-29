@@ -397,9 +397,11 @@ export function translateLayerName(rawName, englishHint = '', autoRole = 'auto')
   if (!result || HAS_CJK_RE.test(result)) {
     result = autoRole === 'inner'
       ? 'Body Layer'
-      : autoRole === 'outer'
-        ? 'Outfit Layer'
-        : 'Mesh Layer';
+      : autoRole === 'hair'
+        ? 'Hair Layer'
+        : autoRole === 'outer'
+          ? 'Outfit Layer'
+          : 'Mesh Layer';
   }
 
   if (trailingNum && !result.endsWith(trailingNum)) {

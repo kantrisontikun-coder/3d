@@ -3,7 +3,17 @@ import { translateLayerName } from '../data/materialNameTranslator.js';
 import {
   applyClothesXray,
   recomputeMeshBuckets,
+  persistCurrentLayerOverrides,
+  resetCurrentLayerOverrides,
 } from '../engine/modelLoader.js';
+
+function syncXrayHairSwitchUI() {
+  const ind = document.getElementById('xray-hair-indicator');
+  if (ind) {
+    ind.textContent = state.xrayHair ? 'เปิด' : 'ปิด';
+    ind.classList.toggle('is-on', state.xrayHair);
+  }
+}
 
 export function initLayerInspector({ showToast }) {
   const opacitySlider = document.getElementById('clothes-opacity-slider');
@@ -16,13 +26,32 @@ export function initLayerInspector({ showToast }) {
     opacitySlider.addEventListener('input', (e) => {
       state.clothesOpacity = parseInt(e.target.value, 10) / 100;
       opacityVal.textContent = `${e.target.value}%`;
-      const hasOuterTargets = state.outerMeshes.length > 0 || state.materialSlotList.length > 0;
-      if (!state.xrayClothes && hasOuterTargets) {
+      const hasFadeTargets =
+        state.outerMeshes.length > 0 ||
+        (state.xrayHair && state.hairMeshes.length > 0) ||
+        state.materialSlotList.length > 0;
+      if (!state.xrayClothes && hasFadeTargets) {
         state.xrayClothes = true;
       }
       applyClothesXray();
     });
   }
+
+  syncXrayHairSwitchUI();
+  document.getElementById('btn-toggle-xray-hair')?.addEventListener('click', () => {
+    state.xrayHair = !state.xrayHair;
+    syncXrayHairSwitchUI();
+    applyClothesXray();
+    if (showToast) {
+      if (state.xrayHair) {
+        showToast(state.xrayClothes
+          ? 'เปิด "โปร่งผมด้วย" แล้ว (สำหรับดูโซนท้ายทอย/กระดูกคอ)'
+          : 'เปิด "โปร่งผมด้วย" แล้ว (จะมีผลเมื่อเปิดโหมดโปร่งชุด)');
+      } else {
+        showToast('ปิด "โปร่งผมด้วย" แล้ว (ผมจะคงความทึบ 100% ตลอดเวลา)');
+      }
+    }
+  });
 
   document.getElementById('btn-layer-reset')?.addEventListener('click', () => {
     for (const mesh of state.allMeshes) {
@@ -33,6 +62,7 @@ export function initLayerInspector({ showToast }) {
     }
     recomputeMeshBuckets();
     refreshLayerInspector();
+    resetCurrentLayerOverrides();
     showToast('รีเซ็ตการจัดเลเยอร์เป็นค่าอัตโนมัติแล้ว');
   });
 }
@@ -40,11 +70,19 @@ export function initLayerInspector({ showToast }) {
 function buildRoleSelect(autoRole, currentVal, onChange) {
   const select = document.createElement('select');
   select.className = 'layer-select';
-  const autoLabel = autoRole === 'outer' ? 'ชุด' : autoRole === 'inner' ? 'ผิวตัว' : 'ทั่วไป';
+  const autoLabel =
+    autoRole === 'outer'
+      ? 'ชุด'
+      : autoRole === 'hair'
+        ? 'ผม'
+        : autoRole === 'inner'
+          ? 'ผิวตัว'
+          : 'ทั่วไป';
 
   const opts = [
     { v: 'auto', t: `อัตโนมัติ (${autoLabel})` },
     { v: 'outer', t: 'จัดเป็นชุด (โปร่งได้)' },
+    { v: 'hair', t: 'จัดเป็นผม (Hair)' },
     { v: 'inner', t: 'จัดเป็นตัว (ผิวหนัง)' },
     { v: 'hidden', t: 'ซ่อนถาวร (Hide)' },
   ];
@@ -95,6 +133,7 @@ function buildHideButton(isHidden, onToggle) {
 }
 
 export function refreshLayerInspector() {
+  syncXrayHairSwitchUI();
   const container = document.getElementById('layer-mesh-list');
   if (!container) return;
   container.innerHTML = '';
@@ -127,6 +166,7 @@ export function refreshLayerInspector() {
           hideBtnRef.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
         }
         recomputeMeshBuckets();
+        persistCurrentLayerOverrides();
       });
 
       const hideBtn = buildHideButton(isHiddenInit, () => {
@@ -139,6 +179,7 @@ export function refreshLayerInspector() {
         hideBtn.classList.toggle('is-active', nowHidden);
         hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
         recomputeMeshBuckets();
+        persistCurrentLayerOverrides();
       });
       hideBtnRef = hideBtn;
 
@@ -181,6 +222,7 @@ export function refreshLayerInspector() {
         hideBtnRef.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
       }
       recomputeMeshBuckets();
+      persistCurrentLayerOverrides();
     });
 
     const hideBtn = buildHideButton(isHiddenInit, () => {
@@ -193,6 +235,7 @@ export function refreshLayerInspector() {
       hideBtn.classList.toggle('is-active', nowHidden);
       hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
       recomputeMeshBuckets();
+      persistCurrentLayerOverrides();
     });
     hideBtnRef = hideBtn;
 

@@ -594,14 +594,18 @@ export function bindUI() {
     e.target.value = '';
   });
 
-  // Top Bar: Clothes-Only X-Ray Toggle (never touches Body Skin, Face, Eyes, or Mouth)
+  // Top Bar: Clothes-Only X-Ray Toggle (keeps Body Skin, Face/Eye/Mouth, and Hair opaque by default)
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
     if (state.allMeshes.length === 0) return;
     state.xrayClothes = !state.xrayClothes;
     applyClothesXray();
-    showToast(state.xrayClothes
-      ? 'เปิดโหมดโปร่งชุดแล้ว (โปร่งเฉพาะเสื้อผ้า/เครื่องประดับ ผิวตัวและหน้าทึบปกติ)'
-      : 'ปิดโหมดโปร่งชุดแล้ว');
+    if (state.xrayClothes) {
+      showToast(state.xrayHair
+        ? 'เปิดโหมดโปร่งชุด + โปร่งผมแล้ว (ผิวตัวและใบหน้าทึบปกติ)'
+        : 'เปิดโหมดโปร่งชุดแล้ว (โปร่งเฉพาะชุด/เครื่องประดับ ผิวตัว ใบหน้า และผมทึบปกติ)');
+    } else {
+      showToast('ปิดโหมดโปร่งชุดแล้ว');
+    }
   });
 
   // Top Bar: 3D Clinical Overlays Menu

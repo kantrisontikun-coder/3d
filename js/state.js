@@ -1,6 +1,7 @@
 export const state = {
   // Display & mode flags (.glb only)
   xrayClothes: false,
+  xrayHair: false,
   clothesOpacity: 0.22,
   overlayMode: 'none', // 'none' | 'landmarks' | 'exam' | 'referred' | 'dermatomes'
   showLandmarks: false,
@@ -91,20 +92,23 @@ export const state = {
 
   // Mesh classification & layer overrides
   innerMeshes: [],
+  hairMeshes: [],
   outerMeshes: [],
   allMeshes: [],
-  meshRoleAuto: new Map(),     // mesh.uuid -> 'inner' | 'outer'
-  meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
-  meshDisplayNames: new Map(), // mesh.uuid -> { nameEn, rawName }
-  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite, visible, side, alphaTest }
+  meshRoleAuto: new Map(),        // mesh.uuid -> 'inner' | 'hair' | 'outer' | 'auto'
+  meshOverrides: new Map(),       // mesh.uuid -> 'auto' | 'inner' | 'hair' | 'outer' | 'hidden'
+  meshLayerKey: new Map(),        // mesh.uuid -> deterministic persistence key
+  meshOrigRenderOrder: new Map(), // mesh.uuid -> originalRenderOrder
+  meshDisplayNames: new Map(),    // mesh.uuid -> { nameEn, rawName }
+  outerOrigState: new Map(),      // material -> { originalTransparent, originalOpacity, originalDepthWrite, originalRenderOrder, originalAlphaTest, originalVisible, originalSide }
 
   // Multi-material slot support (for GLB meshes containing Material[])
   hasMultiMaterialSlots: false,
-  materialRoleAuto: new Map(),      // Material -> 'inner' | 'outer'
-  materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'outer' | 'hidden'
-  materialRoleEffective: new Map(), // Material -> 'inner' | 'outer' | 'hidden'
-  materialSlotList: [],             // [{ index, mesh, material, name, nameEn, rawName, autoRole }]
-  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest }
+  materialRoleAuto: new Map(),      // Material -> 'inner' | 'hair' | 'outer' | 'auto'
+  materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'hair' | 'outer' | 'hidden'
+  materialRoleEffective: new Map(), // Material -> 'inner' | 'hair' | 'outer' | 'auto' | 'hidden'
+  materialSlotList: [],             // [{ index, meshIndex, layerKey, mesh, material, name, nameEn, rawName, autoRole }]
+  matOrigState: new Map(),          // Material -> { originalTransparent, originalOpacity, originalDepthWrite, originalRenderOrder, originalAlphaTest, originalVisible, originalSide }
 
   // Projected overlays cache
   landmarkMarkers: [],

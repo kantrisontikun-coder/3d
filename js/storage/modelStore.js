@@ -1,9 +1,10 @@
 const DB_NAME = 'AnatomyProbeSavedModels';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_MODELS = 'models';
 const STORE_MODELS_META = 'models_meta';
 const STORE_MMD_BUNDLES = 'mmd_bundles';
 const STORE_CALIB = 'calibrations';
+const STORE_LAYER_OVERRIDES = 'layer_overrides';
 const STORE_BG = 'backgrounds';
 const STORE_STATS = 'study_stats';
 const STORE_BOOKMARKS = 'bookmarks';
@@ -26,7 +27,7 @@ function openDB() {
     const req = window.indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (event) => {
       const db = event.target.result;
-      // Preserve existing v1/v2/v3 stores cleanly (strictly additive & non-destructive)
+      // Preserve existing v1/v2/v3/v4 stores cleanly (strictly additive & non-destructive)
       if (!db.objectStoreNames.contains(STORE_MODELS)) {
         db.createObjectStore(STORE_MODELS, { keyPath: 'name' });
       }
@@ -45,9 +46,13 @@ function openDB() {
       if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) {
         db.createObjectStore(STORE_BOOKMARKS, { keyPath: 'zoneId' });
       }
-      // v4 additive store: complete offline PMX + texture Blobs bundle
+      // v4 additive store: legacy offline PMX bundle store (kept for safe purge)
       if (!db.objectStoreNames.contains(STORE_MMD_BUNDLES)) {
         db.createObjectStore(STORE_MMD_BUNDLES, { keyPath: 'name' });
+      }
+      // v5 additive store: per-character mesh/material layer category overrides
+      if (!db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) {
+        db.createObjectStore(STORE_LAYER_OVERRIDES, { keyPath: 'modelKey' });
       }
     };
     req.onblocked = () => {
@@ -296,10 +301,16 @@ export async function getAllSavedModels() {
 export async function deleteSavedModel(name) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE_MODELS, STORE_MODELS_META, STORE_CALIB], 'readwrite');
+    const stores = db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)
+      ? [STORE_MODELS, STORE_MODELS_META, STORE_CALIB, STORE_LAYER_OVERRIDES]
+      : [STORE_MODELS, STORE_MODELS_META, STORE_CALIB];
+    const tx = db.transaction(stores, 'readwrite');
     tx.objectStore(STORE_MODELS).delete(name);
     tx.objectStore(STORE_MODELS_META).delete(name);
     tx.objectStore(STORE_CALIB).delete(name);
+    if (db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) {
+      tx.objectStore(STORE_LAYER_OVERRIDES).delete(name);
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -363,6 +374,66 @@ export async function getAllCalibratedModelNames() {
     });
   } catch {
     return new Set();
+  }
+}
+
+export async function saveModelLayerOverrides(modelKey, overridesObj) {
+  if (!modelKey) return;
+  try {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_LAYER_OVERRIDES, 'readwrite');
+      const store = tx.objectStore(STORE_LAYER_OVERRIDES);
+      const entries = overridesObj && typeof overridesObj === 'object' ? Object.keys(overridesObj) : [];
+      if (entries.length === 0) {
+        store.delete(modelKey);
+      } else {
+        store.put({
+          modelKey,
+          overrides: overridesObj,
+          updatedAt: Date.now(),
+        });
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => wrapTxError(tx.error, reject);
+    });
+  } catch (err) {
+    console.warn('Could not persist layer overrides:', err);
+  }
+}
+
+export async function getModelLayerOverrides(modelKey) {
+  if (!modelKey) return null;
+  try {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) return null;
+    return await new Promise((resolve) => {
+      const req = db
+        .transaction(STORE_LAYER_OVERRIDES, 'readonly')
+        .objectStore(STORE_LAYER_OVERRIDES)
+        .get(modelKey);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function clearModelLayerOverrides(modelKey) {
+  if (!modelKey) return;
+  try {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) return;
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_LAYER_OVERRIDES, 'readwrite');
+      tx.objectStore(STORE_LAYER_OVERRIDES).delete(modelKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
   }
 }
 
