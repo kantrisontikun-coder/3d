@@ -742,6 +742,8 @@ export function bindUI() {
 
   const runDemo = () => {
     closeAllDrawers();
+    cancelLandmarkWizard(false);
+    cancelPinRelocate(false);
     disableMatteClayMode({ rerender: false });
     loadDemoMannequin({ showToast, onAfterFinalize });
   };
@@ -763,6 +765,8 @@ export function bindUI() {
         }
       }
       closeAllDrawers();
+      cancelLandmarkWizard(false);
+      cancelPinRelocate(false);
       disableMatteClayMode({ rerender: false });
       await loadCharacterFile(file, { showToast, onAfterFinalize });
     }
@@ -894,6 +898,8 @@ export function bindUI() {
   // Top Bar: Quiz Mode
   document.getElementById('btn-quiz')?.addEventListener('click', () => {
     if (state.manualCalibStep > 0) cancelManualCalibration(null);
+    cancelLandmarkWizard(false);
+    cancelPinRelocate(false);
     closeAllDrawers();
     const next = !state.quizMode;
     if (next) {
@@ -985,6 +991,7 @@ export function bindUI() {
     hideInfoCard();
     hideOverlayInfoCard();
     cancelLandmarkWizard(false);
+    cancelPinRelocate(false);
     if (state.manualCalibStep > 0) cancelManualCalibration(null);
     if (state.quizMode) setQuizActive(false);
   };
@@ -1096,6 +1103,8 @@ export function bindUI() {
         closeAllDrawers();
         hideOverlayInfoCard();
         cancelLandmarkWizard(false);
+        if (state.manualCalibStep > 0) cancelManualCalibration(null);
+        if (state.quizMode) setQuizActive(false);
       },
     });
   });

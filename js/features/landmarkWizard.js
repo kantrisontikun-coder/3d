@@ -122,6 +122,8 @@ export function applyWizardExtrasToAnchors() {
     }
     if (state.joints?.calfL) state.joints.calfL.y = kneeY;
     if (state.joints?.calfR) state.joints.calfR.y = kneeY;
+    if (state.precisionAnchors?.limbBones?.shinL) state.precisionAnchors.limbBones.shinL.y = kneeY;
+    if (state.precisionAnchors?.limbBones?.shinR) state.precisionAnchors.limbBones.shinR.y = kneeY;
   }
 
   // Re-run Eye-Anchored Face Ruler so Nasion Y locks forehead/orbit/chin immediately

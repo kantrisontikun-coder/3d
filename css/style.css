@@ -2479,13 +2479,21 @@ html[data-perf="lite"] .glass-surface {
   color: #fcd34d;
 }
 
-
-
-
-
-
-
-
-
-
-
+@media (max-width: 400px) {
+  .info-head-actions {
+    gap: 3px;
+  }
+  .info-head-actions .pin-edit-btn,
+  .info-head-actions .snapshot-btn,
+  .info-head-actions .bookmark-btn,
+  .info-head-actions .icon-close-btn {
+    width: 26px;
+    height: 26px;
+  }
+  .info-head-actions .pin-edit-btn svg,
+  .info-head-actions .snapshot-btn svg,
+  .info-head-actions .bookmark-btn svg {
+    width: 13px;
+    height: 13px;
+  }
+}
