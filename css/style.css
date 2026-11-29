@@ -2095,6 +2095,52 @@ html[data-perf="lite"] .glass-surface {
   color: #d4d4d8;
 }
 
+.export-glb-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 11px;
+  background: rgba(56, 189, 248, 0.07);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+}
+
+.export-glb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.export-glb-title {
+  font-size: 10px;
+  font-weight: 500;
+  color: #bae6fd;
+}
+
+.export-res-group {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.export-res-btn {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #a1a1aa;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.export-res-btn.is-active {
+  background: rgba(56, 189, 248, 0.28);
+  color: #fff;
+}
+
 .export-glb-btn {
   width: 100%;
   display: inline-flex;

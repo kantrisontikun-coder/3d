@@ -273,10 +273,14 @@ export function syncCalibrationSlidersUI() {
 }
 
 export function syncExportGlbButton() {
-  const btn = document.getElementById('btn-export-glb');
-  if (!btn) return;
+  const box = document.getElementById('export-glb-box');
+  if (!box) return;
   const show = isCurrentModelPMX();
-  btn.classList.toggle('hidden', !show);
+  box.classList.toggle('hidden', !show);
+  const targetSize = String(state.exportMaxTextureSize === 2048 ? 2048 : 1024);
+  box.querySelectorAll('[data-export-size]').forEach((b) => {
+    b.classList.toggle('is-active', b.dataset.exportSize === targetSize);
+  });
 }
 
 export async function refreshSavedModelsUI() {
@@ -610,6 +614,17 @@ export function bindUI() {
   fileInput?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      const sizeMb = file.size / (1024 * 1024);
+      if (sizeMb > 60) {
+        const proceed = window.confirm(
+          `ไฟล์ "${file.name}" มีขนาด ${sizeMb.toFixed(1)} MB (เกิน 60 MB)\nการเปิดไฟล์ขนาดใหญ่มากบนมือถือหรือ iPad อาจทำให้หน่วยความจำเต็มหรือแอปค้างได้\n\nต้องการโหลดไฟล์นี้ต่อหรือไม่?`
+        );
+        if (!proceed) {
+          e.target.value = '';
+          showToast('ยกเลิกการโหลดไฟล์ขนาดใหญ่แล้ว');
+          return;
+        }
+      }
       closeAllDrawers();
       await loadCharacterFile(file, { showToast, onAfterFinalize });
     }
@@ -779,6 +794,16 @@ export function bindUI() {
     toggleDrawer('saved-models-panel');
   });
 
+  // Export .glb texture resolution selector (1024px mobile/iPad default vs 2048px high)
+  document.querySelectorAll('[data-export-size]').forEach((resBtn) => {
+    resBtn.addEventListener('click', () => {
+      const sz = parseInt(resBtn.dataset.exportSize, 10) === 2048 ? 2048 : 1024;
+      state.exportMaxTextureSize = sz;
+      syncExportGlbButton();
+      showToast(`ตั้งค่าความละเอียดส่งออก .glb เป็น ${sz}px แล้ว`);
+    });
+  });
+
   // Temporary Export PMX -> .glb button inside "ในเครื่อง" drawer
   let isExportingGlb = false;
   document.getElementById('btn-export-glb')?.addEventListener('click', async () => {
@@ -787,13 +812,16 @@ export function bindUI() {
     const labelEl = document.getElementById('btn-export-glb-label');
     isExportingGlb = true;
     if (btn) btn.disabled = true;
-    if (labelEl) labelEl.textContent = 'กำลังแปลง .glb...';
-    showToast('กำลังแปลงโมเดลเป็นไฟล์ .glb กรุณารอสักครู่...');
+    if (labelEl) labelEl.textContent = `กำลังแปลง .glb (${state.exportMaxTextureSize}px)...`;
+    showToast(`กำลังแปลงโมเดลเป็น .glb (${state.exportMaxTextureSize}px) กรุณารอสักครู่...`);
 
     // Yield one frame so the button loading label paints before heavy GLTFExporter serialization
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
     try {
-      await exportCurrentModelToGLB({ showToast });
+      await exportCurrentModelToGLB({
+        showToast,
+        maxTextureSize: state.exportMaxTextureSize,
+      });
     } finally {
       isExportingGlb = false;
       if (btn) btn.disabled = false;

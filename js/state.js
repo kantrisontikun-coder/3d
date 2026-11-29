@@ -123,6 +123,7 @@ export const state = {
   matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest, isHiddenMorphOverlay, matcap, envMap, emissiveHex, emissiveIntensity }
   materialFixers: new Map(),        // Material -> { alphaMode: 'default' | 'cutout' | 'opaque', cleanHaze: boolean }
   exportUnlit: true,                // Unlit anime export (MeshBasicMaterial -> KHR_materials_unlit)
+  exportMaxTextureSize: 1024,       // 1024 (default mobile/iPad) | 2048 (high detail)
 
   // Projected overlays cache
   landmarkMarkers: [],

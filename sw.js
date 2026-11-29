@@ -1,4 +1,4 @@
-const CACHE_NAME = 'anatomy-probe-v7-2026-11-29';
+const CACHE_NAME = 'anatomy-probe-v8-2026-11-29';
 
 const APP_SHELL_URLS = [
   './',
