@@ -1,7 +1,8 @@
 const DB_NAME = 'AnatomyProbeSavedModels';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_MODELS = 'models';
 const STORE_MODELS_META = 'models_meta';
+const STORE_MMD_BUNDLES = 'mmd_bundles';
 const STORE_CALIB = 'calibrations';
 const STORE_BG = 'backgrounds';
 const STORE_STATS = 'study_stats';
@@ -25,7 +26,7 @@ function openDB() {
     const req = window.indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = (event) => {
       const db = event.target.result;
-      // Preserve existing v1/v2 stores cleanly (non-destructive)
+      // Preserve existing v1/v2/v3 stores cleanly (strictly additive & non-destructive)
       if (!db.objectStoreNames.contains(STORE_MODELS)) {
         db.createObjectStore(STORE_MODELS, { keyPath: 'name' });
       }
@@ -35,7 +36,6 @@ function openDB() {
       if (!db.objectStoreNames.contains(STORE_BG)) {
         db.createObjectStore(STORE_BG, { keyPath: 'id' });
       }
-      // v3 additive stores
       if (!db.objectStoreNames.contains(STORE_MODELS_META)) {
         db.createObjectStore(STORE_MODELS_META, { keyPath: 'name' });
       }
@@ -44,6 +44,10 @@ function openDB() {
       }
       if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) {
         db.createObjectStore(STORE_BOOKMARKS, { keyPath: 'zoneId' });
+      }
+      // v4 additive store: complete offline PMX + texture Blobs bundle
+      if (!db.objectStoreNames.contains(STORE_MMD_BUNDLES)) {
+        db.createObjectStore(STORE_MMD_BUNDLES, { keyPath: 'name' });
       }
     };
     req.onblocked = () => {
@@ -75,7 +79,7 @@ function wrapTxError(err, reject) {
   }
 }
 
-export async function saveModelFromBuffer(name, arrayBuffer, size = null) {
+export async function saveModelFromBuffer(name, arrayBuffer, size = null, extraMeta = {}) {
   const byteSize = size || arrayBuffer.byteLength;
   const now = Date.now();
   const db = await openDB();
@@ -86,10 +90,15 @@ export async function saveModelFromBuffer(name, arrayBuffer, size = null) {
         name,
         data: arrayBuffer,
         size: byteSize,
+        calibKey: extraMeta.calibKey || name,
+        displayName: extraMeta.displayName || name,
         lastUsed: now,
       });
       tx.objectStore(STORE_MODELS_META).put({
         name,
+        displayName: extraMeta.displayName || name,
+        calibKey: extraMeta.calibKey || name,
+        format: extraMeta.format || 'glb',
         size: byteSize,
         lastUsed: now,
       });
@@ -108,7 +117,89 @@ export async function saveModelRecord(file) {
 }
 
 /**
- * Lightweight metadata-only touch (never rewrites the 50MB GLB blob!).
+ * Saves a complete offline PMX/PMD bundle (model ArrayBuffer + all texture/sphere/toon Blobs)
+ * and registers lightweight metadata in `models_meta` for instant listing.
+ */
+export async function saveMmdBundle({
+  name,
+  displayName,
+  calibKey,
+  pmxBuffer,
+  textures = [],
+  size = 0,
+  sourceId = 'online',
+}) {
+  const texBytes = textures.reduce((acc, t) => acc + (t?.blob?.size || 0), 0);
+  const totalSize = size || ((pmxBuffer?.byteLength || 0) + texBytes);
+  const now = Date.now();
+  const db = await openDB();
+
+  return new Promise((resolve, reject) => {
+    try {
+      const tx = db.transaction([STORE_MMD_BUNDLES, STORE_MODELS_META], 'readwrite');
+      tx.objectStore(STORE_MMD_BUNDLES).put({
+        name,
+        displayName: displayName || name,
+        calibKey: calibKey || name,
+        format: 'pmx-bundle',
+        sourceId,
+        pmxBuffer,
+        textures,
+        textureCount: textures.length,
+        size: totalSize,
+        savedAt: now,
+        lastUsed: now,
+      });
+      tx.objectStore(STORE_MODELS_META).put({
+        name,
+        displayName: displayName || name,
+        calibKey: calibKey || name,
+        format: 'pmx-bundle',
+        sourceId,
+        textureCount: textures.length,
+        size: totalSize,
+        savedAt: now,
+        lastUsed: now,
+      });
+      tx.oncomplete = () => resolve({ totalSize, textureCount: textures.length });
+      tx.onerror = () => wrapTxError(tx.error, reject);
+      tx.onabort = () => wrapTxError(tx.error, reject);
+    } catch (err) {
+      wrapTxError(err, reject);
+    }
+  });
+}
+
+export async function getMmdBundle(name) {
+  if (!name) return null;
+  try {
+    const db = await openDB();
+    return await new Promise((resolve) => {
+      const req = db.transaction(STORE_MMD_BUNDLES, 'readonly').objectStore(STORE_MMD_BUNDLES).get(name);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function getAllSavedOfflineCalibKeys() {
+  try {
+    const list = await getAllSavedModelsMeta();
+    const set = new Set();
+    for (const item of list) {
+      if (item?.name) set.add(item.name);
+      if (item?.calibKey) set.add(item.calibKey);
+    }
+    return set;
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Lightweight metadata-only touch (never rewrites the 50MB GLB/PMX blob, and preserves format/calibKey!).
  */
 export async function touchModelMeta(name, size = 0) {
   if (!name) return;
@@ -119,10 +210,11 @@ export async function touchModelMeta(name, size = 0) {
       const store = tx.objectStore(STORE_MODELS_META);
       const getReq = store.get(name);
       getReq.onsuccess = () => {
-        const existing = getReq.result;
+        const existing = getReq.result || {};
         store.put({
+          ...existing,
           name,
-          size: existing?.size || size,
+          size: existing.size || size,
           lastUsed: Date.now(),
         });
       };
@@ -150,7 +242,7 @@ export async function getModelRecord(name) {
 
 /**
  * Reads lightweight metadata only (`models_meta`) so opening the app never loads
- * every saved .glb ArrayBuffer into RAM simultaneously!
+ * every saved .glb/.pmx ArrayBuffer into RAM simultaneously!
  * Auto-backfills `models_meta` seamlessly from legacy v1/v2 `models` via cursor.
  */
 export async function getAllSavedModelsMeta() {
@@ -180,6 +272,7 @@ export async function getAllSavedModelsMeta() {
       if (!rec) continue;
       const item = {
         name: rec.name,
+        format: 'glb',
         size: rec.size || rec.data?.byteLength || 0,
         lastUsed: rec.lastUsed || Date.now(),
       };
@@ -202,13 +295,18 @@ export async function getAllSavedModels() {
   return getAllSavedModelsMeta();
 }
 
-export async function deleteSavedModel(name) {
+export async function deleteSavedModel(name, { isBundle = false } = {}) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction([STORE_MODELS, STORE_MODELS_META, STORE_CALIB], 'readwrite');
+    const stores = [STORE_MODELS, STORE_MMD_BUNDLES, STORE_MODELS_META, STORE_CALIB];
+    const tx = db.transaction(stores, 'readwrite');
     tx.objectStore(STORE_MODELS).delete(name);
+    tx.objectStore(STORE_MMD_BUNDLES).delete(name);
     tx.objectStore(STORE_MODELS_META).delete(name);
-    tx.objectStore(STORE_CALIB).delete(name);
+    // Keep shared calibration for online/offline PMX bundles so user calibration isn't lost if they free offline space
+    if (!isBundle && !String(name).startsWith('online:')) {
+      tx.objectStore(STORE_CALIB).delete(name);
+    }
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

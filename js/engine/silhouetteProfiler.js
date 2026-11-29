@@ -153,7 +153,11 @@ export function buildSilhouetteProfile(targetMeshes, boneGroupMap, fallbackHalfW
       bins[binIdx].allNoArmPts.push(pt);
 
       if (!tag || tag === 'torso' || tag === 'neck' || tag === 'head' || tag.startsWith('clavicle')) {
-        bins[binIdx].torsoPts.push(pt);
+        if (hasWeights && !tag) {
+          // Untagged vertices on rigged PMX are often cloth/skirt/hair physics bones; keep in fallback pool only
+        } else {
+          bins[binIdx].torsoPts.push(pt);
+        }
       }
     }
   }
@@ -187,7 +191,8 @@ export function buildSilhouetteProfile(targetMeshes, boneGroupMap, fallbackHalfW
 
     const centerX = (minX + maxX) * 0.5;
     const centerZ = (minZ + maxZ) * 0.5;
-    const halfWidth = THREE.MathUtils.clamp((maxX - minX) * 0.5, 0.032, 0.22);
+    const maxSliceW = bin.torsoPts.length >= 8 ? 0.21 : Math.min(0.20, fallbackHalfWidth * 1.45);
+    const halfWidth = THREE.MathUtils.clamp((maxX - minX) * 0.5, 0.032, maxSliceW);
 
     // Check crotch gap in allNoArmPts (useful in [0.70, 0.96])
     let hasCrotchGap = false;

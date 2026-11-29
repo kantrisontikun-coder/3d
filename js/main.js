@@ -159,7 +159,7 @@ function onPointerUp(e) {
   placeSurfaceMarker(pick.hit.point, pick.normal);
   const anatNormal = pick.anatomicalNormal || pick.normal;
   const result = classifyTappedPoint(pick.hit.point, anatNormal, pick.boneInfo);
-  const depthText = pick.boneInfo && pick.boneInfo.confidence >= 0.54
+  const depthText = result?.usedSkinWeight
     ? `${pick.depthBadge} • Skin Weight ✓`
     : pick.depthBadge;
   handleInspectionResult(result, depthText);

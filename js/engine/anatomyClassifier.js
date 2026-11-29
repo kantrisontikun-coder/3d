@@ -13,19 +13,43 @@ export function pointToSegment(P, A, B) {
   return { dist: P.distanceTo(closest), t };
 }
 
-function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLateral, a, j) {
+function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLateral, a, j, guard = {}) {
   if (!boneInfo || boneInfo.confidence < 0.54) return null;
   const grp = boneInfo.group;
   const y = worldPoint.y;
 
-  // Hands & Feet are unambiguous
+  const {
+    inCalibratedTorsoBox = false,
+    isOuterAccessory = false,
+    relZ = 0,
+    torsoHalfDepth = 0.075,
+  } = guard;
+
+  // Rule 1: Inside the calibrated torso core box, outer clothes/ornaments (peacock brooch, cape, shawl, puffy sleeves)
+  // MUST NOT hijack chest/abdomen zones into limbs via skin weights!
+  if (inCalibratedTorsoBox && isOuterAccessory) {
+    return null;
+  }
+
+  // Rule 2: Even on inner skin, upperArm / clavicle weights inside the calibrated torso core belong to the thorax,
+  // while forearm / hand are only allowed if visibly extended well in front of the torso wall (crossed arms).
+  if (inCalibratedTorsoBox) {
+    if (grp === 'upperArmL' || grp === 'upperArmR' || grp === 'clavicleL' || grp === 'clavicleR') {
+      return null;
+    }
+    if ((grp === 'forearmL' || grp === 'forearmR' || grp === 'handL' || grp === 'handR') && relZ <= torsoHalfDepth + 0.045) {
+      return null;
+    }
+  }
+
+  // Hands & Feet are unambiguous outside torso box
   if (grp === 'handL' || grp === 'handR') {
     const sideLabel = grp === 'handR' ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย';
-    return { zone: 'wrist_hand', orientText: isFront ? 'ด้านหน้า' : 'ด้านหลัง', sideLabel };
+    return { zone: 'wrist_hand', orientText: isFront ? 'ด้านหน้า' : 'ด้านหลัง', sideLabel, usedSkinWeight: true };
   }
   if (grp === 'footL' || grp === 'footR') {
     const sideLabel = grp === 'footR' ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย';
-    return { zone: 'ankle_foot', orientText: isFront ? 'ด้านหน้า' : 'ด้านหลัง', sideLabel };
+    return { zone: 'ankle_foot', orientText: isFront ? 'ด้านหน้า' : 'ด้านหลัง', sideLabel, usedSkinWeight: true };
   }
 
   // Forearm
@@ -37,10 +61,10 @@ function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLater
     const orientText = isLateral ? 'ด้านข้าง' : (isFront ? 'ด้านหน้า' : 'ด้านหลัง');
     if (f && h) {
       const { t } = pointToSegment(worldPoint, f, h);
-      if (t < 0.16) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel };
-      if (t >= 0.80) return { zone: 'wrist_hand', orientText, sideLabel };
+      if (t < 0.16) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel, usedSkinWeight: true };
+      if (t >= 0.80) return { zone: 'wrist_hand', orientText, sideLabel, usedSkinWeight: true };
     }
-    return { zone: 'forearm', orientText, sideLabel };
+    return { zone: 'forearm', orientText, sideLabel, usedSkinWeight: true };
   }
 
   // Upper Arm
@@ -56,14 +80,14 @@ function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLater
         const metrics = getTorsoMetricsAtY(state.silhouetteProfile, y, a.torsoHalfWidth, a.zTorsoMid);
         const absRelX = Math.abs(worldPoint.x - metrics.centerX);
         if (y < a.ySternalAngle - 0.01 && absRelX < metrics.halfWidth * 1.38 && worldNormal.y < -0.1) {
-          return { zone: 'axilla', orientText: 'ด้านข้าง', sideLabel };
+          return { zone: 'axilla', orientText: 'ด้านข้าง', sideLabel, usedSkinWeight: true };
         }
-        return { zone: 'shoulder_deltoid', orientText, sideLabel };
+        return { zone: 'shoulder_deltoid', orientText, sideLabel, usedSkinWeight: true };
       }
-      if (t >= 0.84) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel };
-      return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel };
+      if (t >= 0.84) return { zone: isFront ? 'cubital_fossa' : 'elbow_post', orientText, sideLabel, usedSkinWeight: true };
+      return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel, usedSkinWeight: true };
     }
-    return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel };
+    return { zone: isFront ? 'upper_arm_ant' : 'upper_arm_post', orientText, sideLabel, usedSkinWeight: true };
   }
 
   // Calf
@@ -75,10 +99,10 @@ function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLater
     const orientText = isLateral ? 'ด้านข้าง' : (isFront ? 'ด้านหน้า' : 'ด้านหลัง');
     if (ca && fo) {
       const { t } = pointToSegment(worldPoint, ca, fo);
-      if (t < 0.16) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel };
-      if (t >= 0.84) return { zone: 'ankle_foot', orientText, sideLabel };
+      if (t < 0.16) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel, usedSkinWeight: true };
+      if (t >= 0.84) return { zone: 'ankle_foot', orientText, sideLabel, usedSkinWeight: true };
     }
-    return { zone: isFront ? 'shin_ant' : 'calf_post', orientText, sideLabel };
+    return { zone: isFront ? 'shin_ant' : 'calf_post', orientText, sideLabel, usedSkinWeight: true };
   }
 
   // Thigh (protect gluteal posterior region above gluteal fold!)
@@ -98,13 +122,13 @@ function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLater
     if (th && ca) {
       const { t } = pointToSegment(worldPoint, th, ca);
       if (isFront && t < 0.16 && worldNormal.x * sideSign < 0.45) {
-        return { zone: 'inguinal_femoral', orientText: 'ด้านหน้า', sideLabel };
+        return { zone: 'inguinal_femoral', orientText: 'ด้านหน้า', sideLabel, usedSkinWeight: true };
       }
-      if (t >= 0.85) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel };
+      if (t >= 0.85) return { zone: isFront ? 'knee_ant' : 'popliteal', orientText, sideLabel, usedSkinWeight: true };
       if (worldNormal.x * sideSign > 0.52 && Math.abs(worldNormal.z) < 0.65) {
-        return { zone: 'thigh_lat', orientText: 'ด้านข้าง', sideLabel };
+        return { zone: 'thigh_lat', orientText: 'ด้านข้าง', sideLabel, usedSkinWeight: true };
       }
-      return { zone: isFront ? 'thigh_ant' : 'thigh_post', orientText, sideLabel };
+      return { zone: isFront ? 'thigh_ant' : 'thigh_post', orientText, sideLabel, usedSkinWeight: true };
     }
   }
 
@@ -113,8 +137,11 @@ function classifyByBoneGroup(boneInfo, worldPoint, worldNormal, isFront, isLater
 
 /**
  * High-Precision 55-Zone Multi-Signal Surface Anatomy Classifier
- * Combines: (1) Skin-Weight Bone Group, (2) Cross-Sectional Silhouette Metrics,
- * (3) Validated Skeleton Segments, and (4) Calibrated Clinical Planes.
+ * Priority Hierarchy (v4):
+ * (1) Calibrated Torso Core Box (x, y, z relative to yNeck..yPubis, real shoulder boundary, zTorsoMid)
+ * (2) High-Confidence Limb Skin-Weight (outside torso box & non-accessory)
+ * (3) Validated Skeleton Limb Segments + Geometric Fallback
+ * (4) Calibrated Clinical Planes (Anterior / Lateral / Posterior)
  */
 export function classifyTappedPoint(worldPoint, worldNormal, hitBoneInfo = null) {
   const a = state.anchors;
@@ -125,25 +152,63 @@ export function classifyTappedPoint(worldPoint, worldNormal, hitBoneInfo = null)
   const metrics = getTorsoMetricsAtY(state.silhouetteProfile, y, a.torsoHalfWidth, a.zTorsoMid);
   const relX = x - metrics.centerX;
   const absRelX = Math.abs(relX);
-  const sliceHalfW = Math.max(0.055, metrics.halfWidth);
+  const sliceHalfW = Math.max(0.055, Math.min(metrics.halfWidth, a.torsoHalfWidth * 1.25));
   const normX = relX / sliceHalfW;
   const absNormX = Math.abs(normX);
   const relZ = worldPoint.z - metrics.centerZ;
+  const torsoHalfDepth = Math.max(0.055, Math.min(0.14, (metrics.frontZ - metrics.backZ) * 0.5));
 
-  // Anterior / Posterior / Lateral classification anchored to local slice Z
-  const isFront = Math.abs(worldNormal.z) > 0.20 ? worldNormal.z >= 0 : relZ >= -0.004;
-  const isLateral = Math.abs(worldNormal.x) > 0.62 && Math.abs(worldNormal.z) < 0.52;
   const isAnatRight = relX < 0; // Facing +Z => Anatomical Right = -X, Anatomical Left = +X
   const sideSign = isAnatRight ? -1 : 1;
+
+  // Real arm boundary starts at the glenohumeral shoulder joint (never cutting into the chest!)
+  const armGateHalfW = Math.max(sliceHalfW, a.torsoHalfWidth);
+  const shoulderJoint = isAnatRight ? j.upperArmR : j.upperArmL;
+  const shoulderJointAbsX = shoulderJoint ? Math.abs(shoulderJoint.x - metrics.centerX) : null;
+  const fallbackShoulderX = Math.max(a.shoulderHalfWidth || (a.torsoHalfWidth * 1.22), armGateHalfW * 1.12);
+  const realArmStartX = shoulderJointAbsX
+    ? Math.max(shoulderJointAbsX * 0.96, armGateHalfW * 1.05)
+    : fallbackShoulderX;
+
+  const inCalibratedTorsoBox =
+    y >= a.yPubis - 0.025 &&
+    y <= a.yNeckBase + 0.015 &&
+    absRelX <= realArmStartX * 0.96;
+
+  // Anterior / Posterior / Lateral classification:
+  // Calibrated relZ beats tilted accessory micro-normals on front/back of torso!
+  const isFront = Math.abs(relZ) > torsoHalfDepth * 0.25
+    ? relZ >= 0
+    : (Math.abs(worldNormal.z) > 0.20 ? worldNormal.z >= 0 : relZ >= -0.004);
+
+  // True Lateral requires BOTH outward X position near torso flank AND lateral normal (prevents chest brooches from triggering axilla/lateral!)
+  const hasLateralNormal = Math.abs(worldNormal.x) > 0.56 && Math.abs(worldNormal.z) < 0.56;
+  const atLateralFlank = absNormX >= 0.78 || (absNormX >= 0.68 && Math.abs(relZ) < torsoHalfDepth * 0.45);
+  const isLateral = hasLateralNormal && (y >= a.yChin || atLateralFlank);
+
   const sideLabel = absNormX < 0.28
     ? 'แนวกึ่งกลาง'
     : (isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย');
   const orientText = isLateral ? 'ด้านข้าง' : (isFront ? 'ด้านหน้า' : 'ด้านหลัง');
 
   // -------------------------------------------------------------------------
-  // 0. HIGH-CONFIDENCE SKIN-WEIGHT LIMB SEPARATION
+  // 0. HIGH-CONFIDENCE SKIN-WEIGHT LIMB SEPARATION (Guarded by Calibrated Torso Core)
   // -------------------------------------------------------------------------
-  const boneClassified = classifyByBoneGroup(hitBoneInfo, worldPoint, worldNormal, isFront, isLateral, a, j);
+  const boneClassified = classifyByBoneGroup(
+    hitBoneInfo,
+    worldPoint,
+    worldNormal,
+    isFront,
+    isLateral,
+    a,
+    j,
+    {
+      inCalibratedTorsoBox,
+      isOuterAccessory: Boolean(hitBoneInfo?.isOuterAccessory),
+      relZ,
+      torsoHalfDepth,
+    }
+  );
   if (boneClassified) {
     return boneClassified;
   }
@@ -206,14 +271,13 @@ export function classifyTappedPoint(worldPoint, worldNormal, hitBoneInfo = null)
   }
 
   // -------------------------------------------------------------------------
-  // C. UPPER LIMB — Validated Bone Segments + Geometric Fallback
+  // C. UPPER LIMB — Validated Bone Segments + Geometric Fallback (Strictly outside realArmStartX!)
   // -------------------------------------------------------------------------
   const spineTop = new THREE.Vector3(metrics.centerX, a.yNeckBase, metrics.centerZ);
   const spineBot = new THREE.Vector3(metrics.centerX, a.yPubis, metrics.centerZ);
   const distToSpine = pointToSegment(worldPoint, spineTop, spineBot).dist;
-  const armGateHalfW = Math.max(sliceHalfW, a.torsoHalfWidth);
 
-  if (absRelX > armGateHalfW * 1.04 && y > a.yKnee + 0.14) {
+  if (absRelX > realArmStartX && y > a.yKnee + 0.14) {
     const armSide = isAnatRight ? 'ขวาของร่างกาย' : 'ซ้ายของร่างกาย';
 
     const armChains = [
@@ -238,7 +302,7 @@ export function classifyTappedPoint(worldPoint, worldNormal, hitBoneInfo = null)
     if (bestArm && bestArm.info.dist < distToSpine) {
       const t = bestArm.info.t;
       if (bestArm.kind === 'upper') {
-        if (t < 0.28 && y < a.ySternalAngle - 0.01 && absRelX < armGateHalfW * 1.38) {
+        if (t < 0.28 && y < a.ySternalAngle - 0.01 && absRelX < realArmStartX * 1.28) {
           return { zone: 'axilla', orientText, sideLabel: armSide };
         }
         if (t < 0.28) return { zone: 'shoulder_deltoid', orientText, sideLabel: armSide };

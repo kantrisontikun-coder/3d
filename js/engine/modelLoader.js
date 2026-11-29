@@ -39,6 +39,8 @@ import {
 } from '../data/materialNameTranslator.js';
 import {
   saveModelFromBuffer,
+  saveMmdBundle,
+  getMmdBundle,
   touchModelMeta,
   getModelRecord,
   getModelCalibration,
@@ -47,12 +49,28 @@ import {
   loadMMDFromBuffer,
   loadMMDFromUrl,
   fetchArrayBufferWithProgress,
+  collectMmdBundleTextures,
+  normalizeBundleTexKey,
   abortActiveOnlineLoad,
   createActiveLoadController,
   clearActiveLoadController,
 } from './mmdLoader.js';
 
 let activeModelLoadSeq = 0;
+let activeOfflineBlobUrls = [];
+
+export function revokeActiveOfflineBlobUrls() {
+  if (activeOfflineBlobUrls.length === 0) return;
+  for (const u of activeOfflineBlobUrls) {
+    try {
+      URL.revokeObjectURL(u);
+    } catch {
+      // ignore
+    }
+  }
+  activeOfflineBlobUrls = [];
+}
+
 function beginLoadSeq() {
   abortActiveOnlineLoad();
   return ++activeModelLoadSeq;
@@ -65,14 +83,27 @@ gltfLoader.setDRACOLoader(dracoLoader);
 gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
 const OUTER_CLOTHES_RE = /cloth|hair|bang|braid|ponytail|twintail|flower|petal|feather|metal|skirt|dress|cape|cloak|veil|ribbon|ornament|hat|jacket|coat|sleeve|wing|butterfly|shawl|scarf|bow|frill|lace|pouch|belt|weapon|prop|acc|deco|halo|fx|glow|armor|robe|shirt|hoodie|sweater|vest|outfit|shoe|boot|heel|stocking|glove|sock|horn|tail|apron|collar|earring|hairpin|toufa|yifu|qunzi|xiezi|服|衣|裙|袖|褲|裤|襪|袜|鞋|靴|帽|髪|髮|发|披风|披肩|斗篷|大衣|风衣|外套|马甲|衬衫|西装|领带|纽扣|领|帶|带|饰|飾|包|角|尾|羽|翼|武器|道具|金属|金屬|特效|蝴蝶|发卡|發卡|发饰|發飾|头饰|頭飾|眼镜|眼鏡|手套|襟|帯|リボン|スカート|ドレス|ブーツ|マント|ケープ/i;
-const INNER_BODY_RE = /body|skin|face|head|torso|neck|arm|hand|leg|thigh|foot|ear|eye|hitomi|lash|brow|lip|mouth|teeth|tongue|kou|she|cheek|pants|tacet|bandage|tight|肌|膚|肤|素体|体|顔|脸|面|首|脖子|颈|额头|下巴|手|足|脚|腿|耳|目|瞳|眉|口|舌|歯|齿|唇|頬/i;
-const FACIAL_SAFEGUARD_RE = /eye|hitomi|pupil|iris|sclera|cornea|lash|brow|lip|mouth|teeth|tongue|kou|she|cheek|\bmei\b|\bjie\b|zhouweng|瞳|目|眉|口|歯|齿|舌|唇|頬/i;
+const INNER_BODY_RE = /body|skin|face|head|torso|neck|arm|hand|leg|thigh|foot|ear|eye|hitomi|lash|brow|lip|mouth|teeth|tongue|kou|she|cheek|pants|tacet|bandage|tight|肌|膚|肤|素体|体|顔|臉|脸|面|首|脖子|颈|额头|下巴|手|足|脚|腿|耳|目|瞳|眉|口|舌|歯|齿|唇|頬/i;
+const FACIAL_SAFEGUARD_RE = /face|head|facial|skull|ear|nose|chin|jaw|eye|hitomi|pupil|iris|sclera|cornea|highlight|lash|eyelash|brow|eyebrow|eyelid|lip|mouth|oral|tooth|teeth|tongue|kou|she|cheek|blush|\bmei\b|\bjie\b|zhouweng|顔|臉|脸|面|頭|头|耳|鼻|目|瞳|白目|黒目|ハイライト|眉|まつげ|睫|まぶた|瞼|口|口腔|唇|歯|齿|舌|頬|ほほ/i;
+const FACIAL_EXCLUDE_RE = /weapon|fx|halo|armor|earring|hairpin|hat|hood|mask|headband|headwear|glasses|visor|helmet|ribbon|bow|hair|bang|braid|ponytail|twintail|cape|cloak|skirt|dress|cloth|outfit|coat|sleeve|shirt|shoe|boot|glove|髪|髮|发|帽|眼鏡|眼镜|发饰|發飾|头饰|頭飾|衣|服|裙|袖/i;
+const TORSO_BODY_HINT_RE = /body|torso|chest|skin|素体|肌|膚|肤/i;
+
+function isNameFacialProtected(labelCombo = '') {
+  if (!labelCombo) return false;
+  if (FACIAL_EXCLUDE_RE.test(labelCombo)) return false;
+  if (!FACIAL_SAFEGUARD_RE.test(labelCombo)) return false;
+  // If a material explicitly names whole-body skin without mentioning face/eye/mouth, allow body X-ray on it
+  if (TORSO_BODY_HINT_RE.test(labelCombo) && !/face|eye|mouth|teeth|tongue|lip|lash|brow|顔|臉|脸|目|瞳|口|歯|齿|舌/i.test(labelCombo)) {
+    return false;
+  }
+  return true;
+}
 
 export function classifyNameToRole(nameStr = '') {
   const s = (nameStr || '').trim();
   if (!s) return 'auto';
-  // Keep facial parts (eyes/brows/mouth/teeth) solid inner unless explicitly weapon/fx
-  if (FACIAL_SAFEGUARD_RE.test(s) && !/weapon|fx|halo|armor|earring|hairpin/i.test(s)) {
+  // Keep facial parts (face/eyes/brows/mouth/teeth) solid inner unless explicitly headwear/hair/weapon/fx
+  if (isNameFacialProtected(s)) {
     return 'inner';
   }
   if (OUTER_CLOTHES_RE.test(s)) return 'outer';
@@ -109,6 +140,10 @@ export function clearActiveModel() {
     clearGroupDeep(existing);
     setActiveModelGroup(null);
   }
+
+  // Release any offline Blob URLs & temporary online download buffer immediately
+  revokeActiveOfflineBlobUrls();
+  state.activeOnlineSession = null;
 
   state.innerMeshes = [];
   state.outerMeshes = [];
@@ -176,9 +211,9 @@ function registerMeshes(model) {
       m.userData = m.userData || {};
       const mmdMeta = m.userData.MMD || {};
       const labelCombo = `${child.name || ''} ${mmdMeta.rawName || m.name || ''} ${mmdMeta.englishName || ''}`;
-      m.userData.isFacialFeature =
-        FACIAL_SAFEGUARD_RE.test(labelCombo) &&
-        !/weapon|fx|halo|armor|earring|hairpin/i.test(labelCombo);
+      const facialByName = isNameFacialProtected(labelCombo);
+      m.userData.isFacialFeature = facialByName;
+      m.userData.isFacialProtected = facialByName;
 
       const snap = {
         transparent: Boolean(m.transparent),
@@ -279,6 +314,73 @@ function registerMeshes(model) {
   });
 }
 
+/**
+ * Geometry- & Bone-aware Facial Safeguard:
+ * Protects unlabelled head/face/eye/mouth material groups (e.g. Mat_03) from becoming translucent
+ * in Body X-Ray mode so teeth/mouth cavity never show through creepily.
+ */
+function markHeadAndFacialMaterials() {
+  const yChinThresh = (state.anchors?.yChin ?? 1.50) - 0.02;
+  const v = new THREE.Vector3();
+
+  for (const mesh of state.allMeshes) {
+    const posAttr = mesh.geometry?.attributes?.position;
+    if (!posAttr) continue;
+    const isSkinned = Boolean(mesh.isSkinnedMesh && typeof mesh.getVertexPosition === 'function');
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+
+    if (mats.length > 1 && mesh.geometry?.groups?.length) {
+      const idxAttr = mesh.geometry.index;
+      for (const g of mesh.geometry.groups) {
+        const m = mats[g.materialIndex];
+        if (!m || m.userData?.isFacialProtected) continue;
+        const role = state.materialRoleAuto.get(m) || 'auto';
+        if (role === 'outer') continue;
+        const mmdMeta = m.userData?.MMD || {};
+        const label = `${mmdMeta.rawName || m.name || ''} ${mmdMeta.englishName || ''}`;
+        if (FACIAL_EXCLUDE_RE.test(label)) continue;
+
+        const step = Math.max(1, Math.floor(g.count / 90));
+        let total = 0;
+        let headCount = 0;
+        for (let k = g.start; k < g.start + g.count; k += step) {
+          const vi = idxAttr ? idxAttr.getX(k) : k;
+          if (isSkinned) mesh.getVertexPosition(vi, v);
+          else v.fromBufferAttribute(posAttr, vi);
+          v.applyMatrix4(mesh.matrixWorld);
+          if (!Number.isFinite(v.y)) continue;
+          total++;
+          if (v.y >= yChinThresh) headCount++;
+        }
+        if (total >= 8 && headCount / total >= 0.72) {
+          m.userData.isFacialProtected = true;
+        }
+      }
+    } else {
+      const m = mats[0];
+      if (!m || m.userData?.isFacialProtected) continue;
+      if (state.outerMeshes.includes(mesh)) continue;
+      const label = `${mesh.name || ''} ${m.name || ''}`;
+      if (FACIAL_EXCLUDE_RE.test(label)) continue;
+
+      const step = Math.max(1, Math.floor(posAttr.count / 90));
+      let total = 0;
+      let headCount = 0;
+      for (let i = 0; i < posAttr.count; i += step) {
+        if (isSkinned) mesh.getVertexPosition(i, v);
+        else v.fromBufferAttribute(posAttr, i);
+        v.applyMatrix4(mesh.matrixWorld);
+        if (!Number.isFinite(v.y)) continue;
+        total++;
+        if (v.y >= yChinThresh) headCount++;
+      }
+      if (total >= 8 && headCount / total >= 0.72) {
+        m.userData.isFacialProtected = true;
+      }
+    }
+  }
+}
+
 export function recomputeMeshBuckets() {
   state.innerMeshes = [];
   state.outerMeshes = [];
@@ -320,31 +422,38 @@ export function recomputeMeshBuckets() {
 }
 
 export function applyClothesXray() {
-  const btn = document.getElementById('btn-xray-clothes');
-  if (btn) {
-    btn.classList.toggle('active-tool', state.xrayClothes);
+  const mode = (state.xrayMode === 'clothes' || state.xrayMode === 'body') ? state.xrayMode : 'off';
+  state.xrayMode = mode;
+  state.xrayClothes = mode !== 'off';
+  state.xrayBodyGlass = mode === 'body';
+
+  if (!state.showInternalOrgans && state.directOrganPick) {
+    state.directOrganPick = false;
   }
-  const subbar = document.getElementById('xray-subbar');
-  if (subbar) {
-    subbar.classList.toggle('hidden', !state.xrayClothes);
-  }
-  const organsBtn = document.getElementById('btn-toggle-organs');
-  if (organsBtn) {
-    organsBtn.classList.toggle('active-tool', state.showInternalOrgans);
-  }
-  const glassBtn = document.getElementById('btn-toggle-body-glass');
-  if (glassBtn) {
-    glassBtn.classList.toggle('active-tool', state.xrayBodyGlass && state.showInternalOrgans);
-    glassBtn.disabled = !state.showInternalOrgans;
-  }
+
+  const anyActive = mode !== 'off' || state.showInternalOrgans;
+  const showSubbar = Boolean(state.xraySubbarOpen || anyActive);
+
+  document.getElementById('btn-xray-clothes')?.classList.toggle('active-tool', anyActive);
+  document.getElementById('xray-subbar')?.classList.toggle('hidden', !showSubbar);
+  document.getElementById('btn-xray-mode-clothes')?.classList.toggle('active-tool', mode === 'clothes');
+  document.getElementById('btn-xray-mode-body')?.classList.toggle('active-tool', mode === 'body');
+  document.getElementById('btn-toggle-organs')?.classList.toggle('active-tool', state.showInternalOrgans);
+
   const pickBtn = document.getElementById('btn-toggle-organ-pick');
   if (pickBtn) {
     pickBtn.classList.toggle('active-tool', state.directOrganPick && state.showInternalOrgans);
     pickBtn.disabled = !state.showInternalOrgans;
   }
 
-  const useBodyGlass = Boolean(state.xrayClothes && state.showInternalOrgans && state.xrayBodyGlass);
-  const bodyGlassOpacity = Number.isFinite(state.bodyGlassOpacity) ? state.bodyGlassOpacity : 0.42;
+  const layersOrgansInd = document.getElementById('layers-organs-indicator');
+  if (layersOrgansInd) {
+    layersOrgansInd.textContent = state.showInternalOrgans ? 'เปิด' : 'ปิด';
+    layersOrgansInd.classList.toggle('is-on', state.showInternalOrgans);
+  }
+
+  const bodyOpacity = Number.isFinite(state.bodyGlassOpacity) ? state.bodyGlassOpacity : 0.42;
+  const outerOpacityInBody = Math.min(state.clothesOpacity, 0.18);
 
   for (const mesh of state.allMeshes) {
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -363,14 +472,34 @@ export function applyClothesXray() {
         }
         m.visible = orig.visible !== false;
 
-        if (role === 'outer' && state.xrayClothes) {
-          m.transparent = true;
-          m.opacity = state.clothesOpacity;
-          m.depthWrite = false;
-        } else if (useBodyGlass && role !== 'outer' && !m.userData?.isFacialFeature) {
-          m.transparent = true;
-          m.opacity = Math.min(orig.opacity, bodyGlassOpacity);
-          m.depthWrite = false;
+        const isProtectedFace = Boolean(m.userData?.isFacialProtected || m.userData?.isFacialFeature);
+
+        if (mode === 'clothes') {
+          // Mode A: Clothes Only — fade ONLY outer clothes/accessories; body skin, face, eyes & mouth stay 100% untouched!
+          if (role === 'outer') {
+            m.transparent = true;
+            m.opacity = state.clothesOpacity;
+            m.depthWrite = false;
+          } else {
+            m.transparent = orig.transparent;
+            m.opacity = orig.opacity;
+            m.depthWrite = orig.depthWrite;
+          }
+        } else if (mode === 'body') {
+          // Mode B: Body X-Ray — fade outer clothes + torso skin, while strictly protecting face/eyes/mouth!
+          if (role === 'outer') {
+            m.transparent = true;
+            m.opacity = outerOpacityInBody;
+            m.depthWrite = false;
+          } else if (!isProtectedFace) {
+            m.transparent = true;
+            m.opacity = Math.min(orig.opacity, bodyOpacity);
+            m.depthWrite = false;
+          } else {
+            m.transparent = orig.transparent;
+            m.opacity = orig.opacity;
+            m.depthWrite = orig.depthWrite;
+          }
         } else {
           m.transparent = orig.transparent;
           m.opacity = orig.opacity;
@@ -400,14 +529,32 @@ export function applyClothesXray() {
       }
       m.visible = orig.visible !== false;
 
-      if (isOuter && state.xrayClothes) {
-        m.transparent = true;
-        m.opacity = state.clothesOpacity;
-        m.depthWrite = false;
-      } else if (useBodyGlass && !isOuter && !m.userData?.isFacialFeature) {
-        m.transparent = true;
-        m.opacity = Math.min(orig.opacity, bodyGlassOpacity);
-        m.depthWrite = false;
+      const isProtectedFace = Boolean(m.userData?.isFacialProtected || m.userData?.isFacialFeature);
+
+      if (mode === 'clothes') {
+        if (isOuter) {
+          m.transparent = true;
+          m.opacity = state.clothesOpacity;
+          m.depthWrite = false;
+        } else {
+          m.transparent = orig.transparent;
+          m.opacity = orig.opacity;
+          m.depthWrite = orig.depthWrite;
+        }
+      } else if (mode === 'body') {
+        if (isOuter) {
+          m.transparent = true;
+          m.opacity = outerOpacityInBody;
+          m.depthWrite = false;
+        } else if (!isProtectedFace) {
+          m.transparent = true;
+          m.opacity = Math.min(orig.opacity, bodyOpacity);
+          m.depthWrite = false;
+        } else {
+          m.transparent = orig.transparent;
+          m.opacity = orig.opacity;
+          m.depthWrite = orig.depthWrite;
+        }
       } else {
         m.transparent = orig.transparent;
         m.opacity = orig.opacity;
@@ -484,6 +631,7 @@ async function finalizeLoadedModel(
 
   applyLightingProfile(lightingProfile);
   computeBaseAnchors();
+  markHeadAndFacialMaterials();
   buildInternalOrgansGroup();
   applyClothesXray();
 
@@ -509,6 +657,7 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
     onAfterFinalize,
     saveToStore = false,
     fileSize = null,
+    calibKey = null,
     sourceType = saveToStore ? 'local' : 'indexeddb',
     _seq = null,
   } = callbacks;
@@ -557,7 +706,7 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
         scene.add(pivotGroup);
 
         const ok = await finalizeLoadedModel(pivotGroup, fileName, {
-          calibKey: fileName,
+          calibKey: calibKey || fileName,
           sourceType,
           lightingProfile: 'pbr_glb',
           isDemo: false,
@@ -661,8 +810,125 @@ export async function loadCharacterFile(file, callbacks = {}) {
 }
 
 export async function loadSavedRecord(metaOrRecord, callbacks = {}) {
-  const { showToast } = callbacks;
+  const { showToast, onAfterFinalize, onProgress } = callbacks;
   const mySeq = beginLoadSeq();
+
+  // Route 1: Complete Offline PMX Bundle (model ArrayBuffer + all texture Blobs)
+  const isKnownBundle = metaOrRecord?.format === 'pmx-bundle';
+  let bundle = isKnownBundle ? await getMmdBundle(metaOrRecord.name) : null;
+  if (mySeq !== activeModelLoadSeq) return false;
+
+  if (!bundle && !isKnownBundle && !metaOrRecord?.data) {
+    const glbRec = await getModelRecord(metaOrRecord.name);
+    if (mySeq !== activeModelLoadSeq) return false;
+    if (glbRec && glbRec.data) {
+      await touchModelMeta(glbRec.name, glbRec.size || glbRec.data.byteLength);
+      if (mySeq !== activeModelLoadSeq) return false;
+      return loadCharacterFromBuffer(glbRec.data, glbRec.displayName || glbRec.name, {
+        ...callbacks,
+        calibKey: glbRec.calibKey || glbRec.name,
+        _seq: mySeq,
+        saveToStore: false,
+        sourceType: 'indexeddb',
+      });
+    }
+    // Fallback check in mmd_bundles in case metadata lacked format field
+    bundle = await getMmdBundle(metaOrRecord.name);
+    if (mySeq !== activeModelLoadSeq) return false;
+  }
+
+  if (bundle && bundle.pmxBuffer) {
+    const displayName = bundle.displayName || metaOrRecord?.displayName || bundle.name;
+    if (showToast) showToast(`กำลังเปิด ${displayName} จากโหมดออฟไลน์...`);
+
+    const createdBlobUrls = [];
+    const offlineBlobMap = new Map();
+    for (const texItem of (bundle.textures || [])) {
+      if (!texItem?.blob) continue;
+      const key = texItem.key || normalizeBundleTexKey(texItem.relPath || '');
+      if (!key) continue;
+      const blobUrl = URL.createObjectURL(texItem.blob);
+      createdBlobUrls.push(blobUrl);
+      offlineBlobMap.set(key, blobUrl);
+    }
+
+    let modelContentGroup = null;
+    try {
+      const result = await loadMMDFromBuffer(bundle.pmxBuffer, '', {
+        displayName,
+        offlineBlobMap,
+        onProgress,
+      });
+      modelContentGroup = result.rootGroup;
+
+      if (mySeq !== activeModelLoadSeq) {
+        createdBlobUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+        const tmp = new THREE.Group();
+        tmp.add(modelContentGroup);
+        clearGroupDeep(tmp);
+        return false;
+      }
+
+      await touchModelMeta(bundle.name, bundle.size || bundle.pmxBuffer.byteLength);
+      if (mySeq !== activeModelLoadSeq) {
+        createdBlobUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+        const tmp = new THREE.Group();
+        tmp.add(modelContentGroup);
+        clearGroupDeep(tmp);
+        return false;
+      }
+
+      clearActiveModel();
+      // Keep createdBlobUrls tracked so they are guaranteed to be revoked on next model switch (or after GPU upload)
+      activeOfflineBlobUrls = createdBlobUrls;
+
+      const pivotGroup = new THREE.Group();
+      pivotGroup.add(modelContentGroup);
+      modelContentGroup = null;
+      setActiveModelGroup(pivotGroup);
+      scene.add(pivotGroup);
+
+      const ok = await finalizeLoadedModel(pivotGroup, displayName, {
+        calibKey: bundle.calibKey || bundle.name,
+        sourceType: 'indexeddb',
+        lightingProfile: 'anime_mmd',
+        isDemo: false,
+        expectedSeq: mySeq,
+        showToast,
+        onAfterFinalize,
+        extraToastNote: `ออฟไลน์ • ${bundle.textures?.length || 0} พื้นผิว`,
+      });
+
+      // Textures have already been decoded into HTMLImageElement/ImageData -> safe to revoke temporary Blob URLs promptly
+      setTimeout(() => {
+        if (activeOfflineBlobUrls === createdBlobUrls) {
+          revokeActiveOfflineBlobUrls();
+        }
+      }, 1500);
+
+      if (!ok) {
+        revokeActiveOfflineBlobUrls();
+        scene.remove(pivotGroup);
+        clearGroupDeep(pivotGroup);
+        if (getActiveModelGroup() === pivotGroup) setActiveModelGroup(null);
+        return false;
+      }
+      return true;
+    } catch (err) {
+      createdBlobUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+      if (modelContentGroup) {
+        const tmp = new THREE.Group();
+        tmp.add(modelContentGroup);
+        clearGroupDeep(tmp);
+      }
+      if (mySeq !== activeModelLoadSeq) return false;
+      console.error('Offline PMX bundle load error:', err);
+      if (showToast) showToast(err?.message || `ไม่สามารถเปิดโมเดลออฟไลน์ ${displayName} ได้`);
+      return false;
+    }
+  }
+
+  // Route 2: Direct GLB Record passed with in-memory data
   let rec = metaOrRecord;
   if (!rec?.data) {
     rec = await getModelRecord(metaOrRecord.name);
@@ -674,8 +940,9 @@ export async function loadSavedRecord(metaOrRecord, callbacks = {}) {
   }
   await touchModelMeta(rec.name, rec.size || rec.data.byteLength);
   if (mySeq !== activeModelLoadSeq) return false;
-  return loadCharacterFromBuffer(rec.data, rec.name, {
+  return loadCharacterFromBuffer(rec.data, rec.displayName || rec.name, {
     ...callbacks,
+    calibKey: rec.calibKey || rec.name,
     _seq: mySeq,
     saveToStore: false,
     sourceType: 'indexeddb',
@@ -704,6 +971,7 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
   const controller = createActiveLoadController();
   state.onlineLoading = true;
   let modelContentGroup = null;
+  let sessionPayload = null;
 
   try {
     let extraNote = '';
@@ -716,6 +984,16 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
         onProgress,
       });
       modelContentGroup = result.rootGroup;
+      sessionPayload = {
+        item,
+        displayName,
+        calibKey: item.calibKey || item.id,
+        format: item.format,
+        modelBuffer: result.rawBuffer,
+        resourceBaseUrl: item.resourceBaseUrl || '',
+        resolvedTextureUrls: result.resolvedTextureUrls || new Map(),
+        parsedTexturePaths: result.parsedTexturePaths || [],
+      };
       if (result.failedTextureCount > 0) {
         extraNote = `โหลดพื้นผิวไม่ครบ ${result.failedTextureCount} ไฟล์`;
       }
@@ -740,6 +1018,16 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
         gltfLoader.parse(buf, item.resourceBaseUrl || '', resolve, reject);
       });
       modelContentGroup = gltf.scene;
+      sessionPayload = {
+        item,
+        displayName,
+        calibKey: item.calibKey || item.id,
+        format: item.format,
+        modelBuffer: buf,
+        resourceBaseUrl: item.resourceBaseUrl || '',
+        resolvedTextureUrls: new Map(),
+        parsedTexturePaths: [],
+      };
     } else {
       throw new Error(`ยังไม่รองรับฟอร์แมต .${item.format || 'unknown'}`);
     }
@@ -756,6 +1044,8 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
 
     // Parse & texture preparation succeeded -> safely swap active 3D scene now
     clearActiveModel();
+    state.activeOnlineSession = sessionPayload;
+
     const pivotGroup = new THREE.Group();
     pivotGroup.add(modelContentGroup);
     modelContentGroup = null;
@@ -774,6 +1064,7 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
     });
 
     if (!ok) {
+      state.activeOnlineSession = null;
       scene.remove(pivotGroup);
       clearGroupDeep(pivotGroup);
       if (getActiveModelGroup() === pivotGroup) setActiveModelGroup(null);
@@ -802,6 +1093,76 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
     if (mySeq === activeModelLoadSeq) {
       state.onlineLoading = false;
     }
+  }
+}
+
+/**
+ * Saves the currently active online character (.pmx + all texture/sphere/toon Blobs, or .glb)
+ * into IndexedDB so it can be opened from "ในเครื่อง" without internet access.
+ */
+export async function saveCurrentOnlineModelOffline(callbacks = {}) {
+  const { showToast, onProgress, onSaved } = callbacks;
+  const session = state.activeOnlineSession;
+  if (!session || !session.modelBuffer) {
+    const msg = 'กรุณาเปิดโมเดลจากคลังออนไลน์ก่อนบันทึกใช้ออฟไลน์';
+    if (showToast) showToast(msg);
+    return { ok: false, error: msg };
+  }
+
+  const { item, displayName, calibKey, format, modelBuffer, resourceBaseUrl, resolvedTextureUrls, parsedTexturePaths } = session;
+  const storeKey = calibKey || item?.id || displayName;
+
+  try {
+    if (format === 'glb' || format === 'gltf') {
+      if (onProgress) onProgress({ stage: 'save', loaded: 1, total: 1, percent: 60 });
+      await saveModelFromBuffer(storeKey, modelBuffer, modelBuffer.byteLength, {
+        displayName,
+        calibKey: storeKey,
+        format: 'glb',
+      });
+      if (onProgress) onProgress({ stage: 'done', loaded: 1, total: 1, percent: 100 });
+      const mb = (modelBuffer.byteLength / (1024 * 1024)).toFixed(1);
+      if (showToast) showToast(`บันทึก ${displayName} (${mb} MB) ไว้ใช้ออฟไลน์แล้ว ✓`);
+      if (onSaved) await onSaved();
+      return { ok: true, size: modelBuffer.byteLength };
+    }
+
+    if (onProgress) onProgress({ stage: 'textures', loaded: 0, total: parsedTexturePaths?.length || 1, percent: 10 });
+
+    const { textures, totalBytes, failedCount } = await collectMmdBundleTextures({
+      pmxBuffer: modelBuffer,
+      resourceBaseUrl,
+      resolvedTextureUrls,
+      parsedTexturePaths,
+      onProgress,
+    });
+
+    if (onProgress) onProgress({ stage: 'save', loaded: textures.length, total: textures.length, percent: 97 });
+
+    const totalSize = modelBuffer.byteLength + totalBytes;
+    await saveMmdBundle({
+      name: storeKey,
+      displayName,
+      calibKey: storeKey,
+      pmxBuffer: modelBuffer,
+      textures,
+      size: totalSize,
+      sourceId: item?.sourceId || 'online',
+    });
+
+    if (onProgress) onProgress({ stage: 'done', loaded: 1, total: 1, percent: 100 });
+    const mb = (totalSize / (1024 * 1024)).toFixed(1);
+    const missNote = failedCount > 0 ? ` (ข้าม ${failedCount} ไฟล์ที่ไม่พบ)` : '';
+    if (showToast) showToast(`บันทึก ${displayName} (${mb} MB • ${textures.length} พื้นผิว) ใช้ออฟไลน์แล้ว ✓${missNote}`);
+    if (onSaved) await onSaved();
+    return { ok: true, size: totalSize, textureCount: textures.length };
+  } catch (err) {
+    console.warn('Save offline failed:', err);
+    const msg = err?.code === 'QUOTA_EXCEEDED'
+      ? 'พื้นที่เก็บข้อมูลในเครื่องเต็ม กรุณาลบโมเดลเก่าในแท็บ "ในเครื่อง" ก่อนบันทึก'
+      : (err?.message || 'ไม่สามารถบันทึกโมเดลไว้ออฟไลน์ได้');
+    if (showToast) showToast(msg);
+    return { ok: false, error: msg };
   }
 }
 

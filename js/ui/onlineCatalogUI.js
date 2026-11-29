@@ -7,8 +7,14 @@ import {
   removeCustomGitHubRepo,
   getCustomRepos,
 } from '../storage/onlineCatalog.js';
-import { getAllCalibratedModelNames } from '../storage/modelStore.js';
-import { loadOnlineModelItem } from '../engine/modelLoader.js';
+import {
+  getAllCalibratedModelNames,
+  getAllSavedOfflineCalibKeys,
+} from '../storage/modelStore.js';
+import {
+  loadOnlineModelItem,
+  saveCurrentOnlineModelOffline,
+} from '../engine/modelLoader.js';
 import { abortActiveOnlineLoad } from '../engine/mmdLoader.js';
 
 let uiCallbacks = {
@@ -17,10 +23,13 @@ let uiCallbacks = {
   closeAllDrawers: () => {},
   openOfflinePanel: () => {},
   runDemoFallback: () => {},
+  refreshSavedModels: () => {},
 };
 
 let currentItems = [];
 let currentCalibratedSet = new Set();
+let currentSavedOfflineSet = new Set();
+let isSavingOffline = false;
 let visibleLimit = 60;
 let activeLoadToken = 0;
 let loadedTabId = null;
@@ -305,6 +314,14 @@ function renderCharacterGrid() {
       thumbWrap.appendChild(calBadge);
     }
 
+    if (currentSavedOfflineSet.has(item.calibKey) || currentSavedOfflineSet.has(item.id)) {
+      const offBadge = document.createElement('span');
+      offBadge.className = 'online-offline-badge';
+      offBadge.textContent = 'ออฟไลน์';
+      offBadge.title = 'บันทึกไว้ในเครื่องแล้ว (เปิดใช้แบบไม่ง้อเน็ตได้)';
+      thumbWrap.appendChild(offBadge);
+    }
+
     const metaWrap = document.createElement('div');
     metaWrap.className = 'online-card-meta';
 
@@ -342,9 +359,88 @@ function renderCharacterGrid() {
   }
 }
 
+export function syncSaveOfflineButtons() {
+  const session = state.activeOnlineSession;
+  const hasOnlineSession = Boolean(session && session.modelBuffer && state.currentModelSource === 'online');
+  const storeKey = session?.calibKey || session?.item?.id || '';
+  const alreadySaved = Boolean(storeKey && currentSavedOfflineSet.has(storeKey));
+
+  const quickBtn = document.getElementById('btn-quick-save-offline');
+  const quickLabel = document.getElementById('quick-save-offline-label');
+  if (quickBtn) {
+    quickBtn.classList.toggle('hidden', !hasOnlineSession);
+    quickBtn.classList.toggle('is-saved', alreadySaved);
+    quickBtn.disabled = isSavingOffline;
+    if (quickLabel) {
+      quickLabel.textContent = isSavingOffline
+        ? 'กำลังบันทึก...'
+        : (alreadySaved ? 'บันทึกออฟไลน์แล้ว ✓' : 'บันทึกใช้ออฟไลน์');
+    }
+  }
+
+  const bar = document.getElementById('online-active-save-bar');
+  const barName = document.getElementById('online-active-save-name');
+  const barBtn = document.getElementById('btn-save-current-offline');
+  if (bar) {
+    bar.classList.toggle('hidden', !hasOnlineSession);
+    if (barName && session) barName.textContent = session.displayName || state.currentModelName || '-';
+    if (barBtn) {
+      barBtn.disabled = isSavingOffline;
+      barBtn.textContent = isSavingOffline
+        ? 'กำลังบันทึก...'
+        : (alreadySaved ? 'อัปเดตออฟไลน์ ✓' : 'บันทึกใช้ออฟไลน์');
+    }
+  }
+}
+
+async function handleSaveCurrentOffline() {
+  if (isSavingOffline) return;
+  const session = state.activeOnlineSession;
+  if (!session || !session.modelBuffer) {
+    uiCallbacks.showToast('กรุณาเปิดโมเดลจากคลังออนไลน์ก่อนบันทึก');
+    return;
+  }
+
+  isSavingOffline = true;
+  syncSaveOfflineButtons();
+  const label = session.displayName || state.currentModelName || 'โมเดล';
+  showProgressOverlay(`บันทึกออฟไลน์: ${label}`, 5, 'กำลังเตรียมไฟล์และพื้นผิว...');
+
+  try {
+    await saveCurrentOnlineModelOffline({
+      showToast: uiCallbacks.showToast,
+      onProgress: ({ stage, loaded, total, percent }) => {
+        let stageText = 'กำลังเตรียมข้อมูล...';
+        if (stage === 'textures') {
+          stageText = `กำลังเก็บพื้นผิวออฟไลน์ (${loaded}/${total})...`;
+        } else if (stage === 'save') {
+          stageText = 'กำลังบันทึกลง IndexedDB ในเครื่อง...';
+        } else if (stage === 'done') {
+          stageText = 'บันทึกเสร็จสมบูรณ์';
+        }
+        showProgressOverlay(`บันทึกออฟไลน์: ${label}`, percent, stageText);
+      },
+      onSaved: async () => {
+        await uiCallbacks.refreshSavedModels();
+        await refreshOnlineCatalogBadges();
+      },
+    });
+  } finally {
+    isSavingOffline = false;
+    hideProgressOverlay();
+    syncSaveOfflineButtons();
+  }
+}
+
 export async function refreshOnlineCatalogBadges() {
   try {
-    currentCalibratedSet = await getAllCalibratedModelNames();
+    const [calSet, savedSet] = await Promise.all([
+      getAllCalibratedModelNames(),
+      getAllSavedOfflineCalibKeys(),
+    ]);
+    currentCalibratedSet = calSet;
+    currentSavedOfflineSet = savedSet;
+    syncSaveOfflineButtons();
     const panel = document.getElementById('online-catalog-panel');
     if (panel && !panel.classList.contains('hidden')) {
       renderCharacterGrid();
@@ -400,19 +496,23 @@ export async function loadActiveTabCatalog({ forceRefresh = false } = {}) {
       renderCharacterGrid();
       return;
     }
-    const [res, calSet] = await Promise.all([
+    const [res, calSet, savedSet] = await Promise.all([
       fetchCustomRepoCatalog(repoMeta, { forceRefresh }),
       getAllCalibratedModelNames(),
+      getAllSavedOfflineCalibKeys(),
     ]);
     result = res;
     currentCalibratedSet = calSet;
+    currentSavedOfflineSet = savedSet;
   } else {
-    const [res, calSet] = await Promise.all([
+    const [res, calSet, savedSet] = await Promise.all([
       fetchPhoshcoCatalog(tab, { forceRefresh }),
       getAllCalibratedModelNames(),
+      getAllSavedOfflineCalibKeys(),
     ]);
     result = res;
     currentCalibratedSet = calSet;
+    currentSavedOfflineSet = savedSet;
   }
 
   if (token !== activeLoadToken) return;
@@ -434,6 +534,7 @@ export async function loadActiveTabCatalog({ forceRefresh = false } = {}) {
     renderStatusBanner(null);
   }
 
+  syncSaveOfflineButtons();
   renderCharacterGrid();
 }
 
@@ -459,6 +560,9 @@ export function initOnlineCatalogUI(callbacks = {}) {
     loadActiveTabCatalog({ forceRefresh: true });
     uiCallbacks.showToast('กำลังอัปเดตรายชื่อจากคลังออนไลน์...');
   });
+
+  document.getElementById('btn-save-current-offline')?.addEventListener('click', handleSaveCurrentOffline);
+  document.getElementById('btn-quick-save-offline')?.addEventListener('click', handleSaveCurrentOffline);
 
   document.getElementById('btn-progress-cancel')?.addEventListener('click', () => {
     abortActiveOnlineLoad();
@@ -517,5 +621,6 @@ export function initOnlineCatalogUI(callbacks = {}) {
     }
   });
 
+  syncSaveOfflineButtons();
   renderTabs();
 }

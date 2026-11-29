@@ -288,16 +288,45 @@ export function normalizeModelToStandardHeight(model, innerMeshes, allMeshes) {
     }
   }
   centralYs.sort((a, b) => a - b);
-  const yHeadTopRaw = centralYs.length >= 30 ? percentile(centralYs, 0.99) : percentile(refYs, 0.99);
+  let yHeadTopRaw = centralYs.length >= 30 ? percentile(centralYs, 0.99) : percentile(refYs, 0.99);
+  let yFeetSafe = yFeetRaw;
 
-  const measuredHeight = Math.max(0.05, yHeadTopRaw - yFeetRaw);
+  // Bone-assisted sanity guard: prevents tall hair/ahoge/crowns or trailing capes on single-mesh PMX from distorting scale
+  if (bones.length >= 6) {
+    const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
+    const validPreBones = bones.filter((b) => !BONE_BLACKLIST_RE.test(b.name || ''));
+    const headBones = validPreBones.filter((b) => !parseBoneSide(b.name || '') && /^(head|頭|c_head)$|\bhead\b/.test(cleanBoneName(b.name || '')));
+    const footBones = validPreBones.filter((b) => parseBoneSide(b.name || '') && /foot|ankle|足首/.test(cleanBoneName(b.name || '')));
+
+    if (headBones.length > 0) {
+      const headY = Math.max(...headBones.map((b) => wp(b).y));
+      const maxAllowedHeadTop = headY + roughSpan * 0.145;
+      const minAllowedHeadTop = headY + roughSpan * 0.055;
+      if (Number.isFinite(headY) && headY > yFeetSafe + roughSpan * 0.65) {
+        if (yHeadTopRaw > maxAllowedHeadTop) {
+          yHeadTopRaw = maxAllowedHeadTop;
+        } else if (yHeadTopRaw < minAllowedHeadTop) {
+          yHeadTopRaw = minAllowedHeadTop;
+        }
+      }
+    }
+    if (footBones.length > 0) {
+      const footY = Math.min(...footBones.map((b) => wp(b).y));
+      const minAllowedFeet = footY - roughSpan * 0.095;
+      if (Number.isFinite(footY) && footY < yHeadTopRaw - roughSpan * 0.65 && yFeetSafe < minAllowedFeet) {
+        yFeetSafe = minAllowedFeet;
+      }
+    }
+  }
+
+  const measuredHeight = Math.max(0.05, yHeadTopRaw - yFeetSafe);
   const scaleFactor = 1.75 / measuredHeight;
   model.scale.multiplyScalar(scaleFactor);
   updateAllSkeletons(model);
 
-  // Post-scale centering
+  // Post-scale centering (keep onlyInnerGroups: true so single-mesh PMX skirts/capes/hair never skew postFeetY!)
   const postRefPts = useInner
-    ? sampleWorldVertices(innerMeshes, 14000)
+    ? sampleWorldVertices(innerMeshes, 14000, { onlyInnerGroups: true })
     : sampleWorldVertices(allMeshes, 16000);
   const postAllPts = sampleWorldVertices(allMeshes, 16000);
 
@@ -306,9 +335,22 @@ export function normalizeModelToStandardHeight(model, innerMeshes, allMeshes) {
   const postAllSpan = Math.max(0.2, percentile(postAllYs, 0.99) - percentile(postAllYs, 0.005));
   const postRefSpan = Math.max(0.2, percentile(postRefYs, 0.99) - percentile(postRefYs, 0.005));
 
-  const postFeetY = (useInner && postRefSpan >= postAllSpan * 0.65)
+  let postFeetY = (useInner && postRefSpan >= postAllSpan * 0.65)
     ? percentile(postRefYs, 0.005)
     : Math.min(percentile(postAllYs, 0.005), percentile(postRefYs, 0.005));
+
+  // Clamp postFeetY against ankle/foot bones if a trailing dress/cape dropped below the shoes
+  if (bones.length >= 6) {
+    const wp = (b) => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld);
+    const footBones = bones.filter((b) => !BONE_BLACKLIST_RE.test(b.name || '') && parseBoneSide(b.name || '') && /foot|ankle|足首/.test(cleanBoneName(b.name || '')));
+    if (footBones.length > 0) {
+      const footY = Math.min(...footBones.map((b) => wp(b).y));
+      if (Number.isFinite(footY) && postFeetY < footY - 0.17) {
+        postFeetY = footY - 0.12;
+      }
+    }
+  }
+
   const postTopY = percentile(postRefYs, 0.99);
   const postSpan = Math.max(0.5, postTopY - postFeetY);
 
@@ -477,25 +519,25 @@ export function extractValidatedSkeleton(model) {
     return { L: null, R: null };
   }
 
-  const head = findCenterJoint([/^head$/, /^頭$/, /\bhead\b/, /c_head/], 0.82, 0.96, true);
-  const neck = findCenterJoint([/^neck$/, /^neck1$/, /^首$/, /c_neck/, /\bneck\b/], 0.76, 0.86, false);
-  const chest = findCenterJoint([/upper[\s_-]?chest/, /^chest$/, /^上半身3$/, /^上半身2$/, /spine[\s_-]?0?2/, /spine[\s_-]?0?3/, /spine1/], 0.60, 0.83, true);
-  const spine = findCenterJoint([/^spine$/, /^上半身$/, /spine[\s_-]?0?1/, /spine0/, /waist/, /^腰$/], 0.50, 0.75, false);
-  const pelvis = findCenterJoint([/^pelvis$/, /^hips?$/, /^下半身$/, /^腰$/, /c_hips/, /\bpelvis\b/, /\bhip\b/], 0.44, 0.64, false);
+  const head = findCenterJoint([/^head$/, /^頭$/, /\bhead\b/, /c_head/, /head_0?1/], 0.78, 0.98, true);
+  const neck = findCenterJoint([/^neck$/, /^neck_?0?1$/, /^首$/, /c_neck/, /\bneck\b/], 0.72, 0.90, false);
+  const chest = findCenterJoint([/upper[\s_-]?chest/, /^chest$/, /^上半身3$/, /^上半身2$/, /spine[\s_-]?0?3/, /spine[\s_-]?0?2/, /spine1/], 0.58, 0.85, true);
+  const spine = findCenterJoint([/^spine$/, /^上半身$/, /spine[\s_-]?0?1/, /spine0/, /waist/, /^腰$/], 0.48, 0.77, false);
+  const pelvis = findCenterJoint([/^pelvis$/, /^pelvis_?0?1$/, /^hips?$/, /^下半身$/, /^腰$/, /c_hips/, /\bpelvis\b/, /\bhip\b/], 0.42, 0.66, false);
 
-  const clavicle = findSidedPair([/clavicle/, /collar/, /shoulder/, /^肩$/], 0.74, 0.85, 0.04);
-  let upperArm = findSidedPair([/upper[\s_-]?arm/, /uparm/, /arm_upper/, /arm_01/, /^arm$/, /^腕$/], 0.71, 0.84, 0.14);
+  const clavicle = findSidedPair([/clavicle/, /collar/, /shoulder/, /^肩$/], 0.70, 0.88, 0.04);
+  let upperArm = findSidedPair([/upper[\s_-]?arm/, /uparm/, /arm_upper/, /arm_01/, /^arm$/, /^腕$/], 0.68, 0.86, 0.14);
   if (!upperArm.L && clavicle.L && Math.abs(clavicle.L.x - clavicle.R.x) >= 0.22) {
     // Simple rig used "Shoulder" as actual glenohumeral joint
     upperArm = clavicle;
   }
 
-  const forearm = findSidedPair([/fore[\s_-]?arm/, /lower[\s_-]?arm/, /elbow/, /arm_02/, /arm_lower/, /^ひじ$/, /^肘$/], 0.44, 0.84, 0.16);
-  const hand = findSidedPair([/^hand$/, /^手首$/, /^手$/, /hand/, /wrist/], 0.34, 0.86, 0.18);
+  const forearm = findSidedPair([/fore[\s_-]?arm/, /lower[\s_-]?arm/, /elbow/, /arm_02/, /arm_lower/, /^ひじ$/, /^肘$/], 0.42, 0.86, 0.16);
+  const hand = findSidedPair([/^hand$/, /^手首$/, /^手$/, /hand/, /wrist/], 0.32, 0.88, 0.18);
 
-  const thigh = findSidedPair([/thigh/, /upper[\s_-]?leg/, /upleg/, /femur/, /leg_01/, /^leg$/, /^足$/, /^太もも$/], 0.43, 0.59, 0.06);
-  const calf = findSidedPair([/calf/, /lower[\s_-]?leg/, /shin/, /knee/, /leg_02/, /leg_lower/, /^ひざ$/, /^膝$/, /^leg$/], 0.21, 0.37, 0.05);
-  const foot = findSidedPair([/^foot$/, /^足首$/, /foot/, /ankle/], 0.02, 0.16, 0.04);
+  const thigh = findSidedPair([/thigh/, /upper[\s_-]?leg/, /upleg/, /femur/, /leg_01/, /^leg$/, /^足$/, /^太もも$/], 0.40, 0.64, 0.06);
+  const calf = findSidedPair([/calf/, /lower[\s_-]?leg/, /shin/, /knee/, /leg_02/, /leg_lower/, /^ひざ$/, /^膝$/, /^leg$/], 0.19, 0.40, 0.05);
+  const foot = findSidedPair([/^foot$/, /^足首$/, /foot/, /ankle/], 0.01, 0.18, 0.04);
 
   const joints = {
     head, neck, chest, spine, pelvis,

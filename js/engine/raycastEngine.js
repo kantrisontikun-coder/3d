@@ -137,16 +137,21 @@ function getHitMaterial(hit) {
   return mat || null;
 }
 
-function isHitInnerSurface(hit) {
+function getHitMaterialRole(hit) {
   const obj = hit?.object;
-  if (!obj) return false;
+  if (!obj) return 'auto';
   if (Array.isArray(obj.material) && obj.material.length > 1 && state.hasMultiMaterialSlots) {
     const mat = getHitMaterial(hit);
-    if (!mat) return false;
-    const role = state.materialRoleEffective.get(mat) || state.materialRoleAuto.get(mat) || 'auto';
-    return role === 'inner';
+    if (!mat) return 'auto';
+    return state.materialRoleEffective.get(mat) || state.materialRoleAuto.get(mat) || 'auto';
   }
-  return state.innerMeshes.includes(obj);
+  if (state.innerMeshes.includes(obj)) return 'inner';
+  if (state.outerMeshes.includes(obj)) return 'outer';
+  return 'auto';
+}
+
+function isHitInnerSurface(hit) {
+  return getHitMaterialRole(hit) === 'inner';
 }
 
 function hasAnyInnerTarget() {
@@ -165,11 +170,19 @@ function makePickResult(hit, depthBadge) {
   const displayNormal = rawNormal ? rawNormal.clone() : toCam.clone();
   if (displayNormal.dot(toCam) < 0) displayNormal.negate();
 
+  const hitRole = getHitMaterialRole(hit);
+  const boneInfo = sampleHitBoneGroup(hit);
+  if (boneInfo) {
+    boneInfo.hitRole = hitRole;
+    boneInfo.isOuterAccessory = hitRole === 'outer';
+  }
+
   return {
     hit,
+    hitRole,
     normal: displayNormal,
     anatomicalNormal: rawNormal || displayNormal,
-    boneInfo: sampleHitBoneGroup(hit),
+    boneInfo,
     depthBadge,
   };
 }
@@ -190,7 +203,7 @@ export function intersectVisibleSurfaces(rc, meshes) {
 }
 
 export function pickInternalOrgan(ndc) {
-  if (!state.xrayClothes || !state.showInternalOrgans) return null;
+  if (!state.showInternalOrgans) return null;
   const organMeshes = getOrganRaycastMeshes();
   if (organMeshes.length === 0) return null;
 
@@ -225,10 +238,10 @@ export function pickInternalOrgan(ndc) {
  *   even when X-Ray Clothes mode is enabled!
  * - Compensates negative-determinant mirrored transforms when verifying camera-facing outward normals.
  * - Filters hidden multi-material face groups (`material.visible === false`) ignored by Mesh.raycast().
- * - Supports direct internal organ picking in X-Ray mode.
+ * - Supports direct internal organ picking whenever 3D Internal Organs are visible.
  */
 export function performSmartRaycast(ndc) {
-  if (state.xrayClothes && state.showInternalOrgans && state.directOrganPick) {
+  if (state.showInternalOrgans && state.directOrganPick) {
     const organPick = pickInternalOrgan(ndc);
     if (organPick) return organPick;
   }
@@ -236,7 +249,7 @@ export function performSmartRaycast(ndc) {
   raycaster.setFromCamera(ndc, camera);
   const allHits = intersectVisibleSurfaces(raycaster, state.allMeshes);
   if (allHits.length === 0) {
-    if (state.xrayClothes && state.showInternalOrgans) {
+    if (state.showInternalOrgans) {
       return pickInternalOrgan(ndc);
     }
     return null;
@@ -251,7 +264,7 @@ export function performSmartRaycast(ndc) {
   }
 
   // Probe inner skin behind frontmost clothing within strict ceiling (6.0cm in X-Ray, 5.5cm normal)
-  const maxDepthDelta = state.xrayClothes ? 0.060 : 0.055;
+  const maxDepthDelta = state.xrayMode !== 'off' ? 0.060 : 0.055;
   if (hasAnyInnerTarget()) {
     for (let i = 1; i < allHits.length; i++) {
       const cand = allHits[i];

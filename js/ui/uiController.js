@@ -305,17 +305,42 @@ export async function refreshSavedModelsUI() {
   list.forEach((rec) => {
     const row = document.createElement('div');
     row.className = 'saved-model-row';
-    if (state.currentModelName === rec.name) {
+    const isBundle = rec.format === 'pmx-bundle';
+    const displayTitle = (rec.displayName || rec.name || '').replace(/\.(glb|gltf)$/i, '');
+    const matchKey = rec.calibKey || rec.name;
+    if (
+      state.currentModelName === rec.name ||
+      state.currentModelName === displayTitle ||
+      (state.currentCalibKey && state.currentCalibKey === matchKey)
+    ) {
       row.classList.add('is-current');
     }
 
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'saved-model-btn';
-    const cleanName = rec.name.replace(/\.(glb|gltf)$/i, '');
     const sizeMb = ((rec.size || 0) / (1024 * 1024)).toFixed(1);
-    const calTag = calibratedSet.has(rec.name) ? ' • Calibrated ✓' : '';
-    btn.innerHTML = `<span class="saved-model-name">${cleanName}</span><span class="saved-model-meta">${sizeMb} MB${calTag}</span>`;
+    const isCalibrated = calibratedSet.has(matchKey) || calibratedSet.has(rec.name);
+    const calTag = isCalibrated ? ' • Calibrated ✓' : '';
+    const texNote = isBundle && rec.textureCount ? ` • ${rec.textureCount} พื้นผิว` : '';
+    const badgeClass = isBundle ? 'is-pmx' : 'is-glb';
+    const badgeText = isBundle ? 'PMX ออฟไลน์' : 'GLB';
+
+    const titleWrap = document.createElement('span');
+    titleWrap.className = 'saved-model-title-row';
+    const nameEl = document.createElement('span');
+    nameEl.className = 'saved-model-name';
+    nameEl.textContent = displayTitle;
+    const fmtEl = document.createElement('span');
+    fmtEl.className = `saved-format-badge ${badgeClass}`;
+    fmtEl.textContent = badgeText;
+    titleWrap.append(nameEl, fmtEl);
+
+    const metaEl = document.createElement('span');
+    metaEl.className = 'saved-model-meta';
+    metaEl.textContent = `${sizeMb} MB${texNote}${calTag}`;
+
+    btn.append(titleWrap, metaEl);
 
     btn.addEventListener('click', async () => {
       closeAllDrawers();
@@ -326,6 +351,7 @@ export async function refreshSavedModelsUI() {
           refreshLayerInspector();
           refreshSavedModelsUI();
           refreshActiveOverlays();
+          refreshOnlineCatalogBadges();
         },
       });
     });
@@ -337,9 +363,10 @@ export async function refreshSavedModelsUI() {
     del.title = 'ลบโมเดลนี้';
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await deleteSavedModel(rec.name);
+      await deleteSavedModel(rec.name, { isBundle });
       await refreshSavedModelsUI();
-      showToast(`ลบ ${cleanName} ออกจากหน่วยความจำแล้ว`);
+      await refreshOnlineCatalogBadges();
+      showToast(`ลบ ${displayTitle} ออกจากหน่วยความจำแล้ว`);
     });
 
     row.append(btn, del);
@@ -524,7 +551,7 @@ export function handleInspectionResult(result, depthBadge) {
     return;
   }
   hideOverlayInfoCard();
-  if (state.xrayClothes && state.showInternalOrgans) {
+  if (state.showInternalOrgans) {
     if (result.organId) {
       highlightOrganById(result.organId);
     } else {
@@ -577,45 +604,69 @@ export function bindUI() {
     e.target.value = '';
   });
 
-  // Top Bar: X-Ray Clothes & Internal Organs
+  // Top Bar: X-Ray Toolbar & Quick Toggle (never force-enables 3D internal organs!)
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
     if (state.allMeshes.length === 0) return;
-    const hasOuterSlots = state.hasMultiMaterialSlots &&
-      Array.from(state.materialRoleEffective.values()).includes('outer');
-    const hasOuterTargets = state.outerMeshes.length > 0 || hasOuterSlots;
 
-    state.xrayClothes = !state.xrayClothes;
-    if (!state.xrayClothes) {
-      clearOrganHighlights();
-    }
-    applyClothesXray();
-
-    if (state.xrayClothes) {
-      showToast(hasOuterTargets
-        ? 'เปิดโหมดโปร่งชุด & อวัยวะภายใน 3D แล้ว'
-        : 'เปิดโหมดโปร่งตัว & อวัยวะภายใน 3D (ตั้งค่าเลเยอร์เพิ่มได้ที่ปรับระดับ)');
+    if (state.xrayMode === 'off' && !state.xraySubbarOpen) {
+      state.xraySubbarOpen = true;
+      state.xrayMode = 'clothes';
+      applyClothesXray();
+      showToast('เปิดโหมดโปร่งชุดแล้ว (เลือกโปร่งทั้งตัวหรืออวัยวะ 3D ได้จากแถบด้านบน)');
+    } else if (state.xrayMode !== 'off') {
+      state.xrayMode = 'off';
+      state.xraySubbarOpen = state.showInternalOrgans;
+      applyClothesXray();
+      showToast('ปิดโหมดความโปร่งแสงแล้ว');
     } else {
-      showToast('ปิดโหมดโปร่งชุดแล้ว');
+      state.xraySubbarOpen = !state.xraySubbarOpen;
+      applyClothesXray();
     }
   });
 
-  // Contextual X-Ray & Internal Organs Mini-Bar
-  document.getElementById('btn-toggle-organs')?.addEventListener('click', () => {
+  // Mode A: Clothes Only (outer clothes/accessories only; skin/face/eyes/mouth remain 100% opaque)
+  document.getElementById('btn-xray-mode-clothes')?.addEventListener('click', () => {
+    if (state.allMeshes.length === 0) return;
+    state.xraySubbarOpen = true;
+    state.xrayMode = state.xrayMode === 'clothes' ? 'off' : 'clothes';
+    applyClothesXray();
+    showToast(state.xrayMode === 'clothes'
+      ? 'โปร่งชุด: โปร่งเฉพาะเสื้อผ้า/เครื่องประดับ (ผิวและหน้าทึบปกติ)'
+      : 'ปิดโหมดโปร่งชุดแล้ว');
+  });
+
+  // Mode B: Body X-Ray (clothes + torso skin translucent; face/eyes/mouth protected opaque)
+  document.getElementById('btn-xray-mode-body')?.addEventListener('click', () => {
+    if (state.allMeshes.length === 0) return;
+    state.xraySubbarOpen = true;
+    state.xrayMode = state.xrayMode === 'body' ? 'off' : 'body';
+    applyClothesXray();
+    showToast(state.xrayMode === 'body'
+      ? 'โปร่งทั้งตัว: โปร่งชุดและผิวลำตัว (ใบหน้า/ตา/ปากยังทึบปกติ)'
+      : 'ปิดโหมดโปร่งทั้งตัวแล้ว');
+  });
+
+  // Independent 3D Internal Organs Switch (Subbar + Layers tab)
+  const toggleInternalOrgans = () => {
+    if (state.allMeshes.length === 0) return;
     state.showInternalOrgans = !state.showInternalOrgans;
-    if (!state.showInternalOrgans) {
+    if (state.showInternalOrgans) {
+      state.xraySubbarOpen = true;
+    } else {
+      state.directOrganPick = false;
       clearOrganHighlights();
     }
     applyClothesXray();
-    showToast(state.showInternalOrgans ? 'แสดงอวัยวะภายใน 3 มิติแล้ว' : 'ซ่อนอวัยวะภายใน 3 มิติแล้ว');
-  });
+    showToast(state.showInternalOrgans
+      ? 'เปิดอวัยวะภายใน 3 มิติแล้ว (กด "โปร่งทั้งตัว" เพื่อดูชัดขึ้น)'
+      : 'ปิดอวัยวะภายใน 3 มิติแล้ว');
+  };
 
-  document.getElementById('btn-toggle-body-glass')?.addEventListener('click', () => {
-    state.xrayBodyGlass = !state.xrayBodyGlass;
-    applyClothesXray();
-    showToast(state.xrayBodyGlass ? 'เปิดผิวลำตัวโปร่งกึ่งแก้วแล้ว' : 'ปิดผิวลำตัวโปร่งกึ่งแก้วแล้ว');
-  });
+  document.getElementById('btn-toggle-organs')?.addEventListener('click', toggleInternalOrgans);
+  document.getElementById('btn-layers-toggle-organs')?.addEventListener('click', toggleInternalOrgans);
 
   document.getElementById('btn-toggle-organ-pick')?.addEventListener('click', () => {
+    if (!state.showInternalOrgans) return;
     state.directOrganPick = !state.directOrganPick;
     applyClothesXray();
     showToast(state.directOrganPick
@@ -727,6 +778,7 @@ export function bindUI() {
     showToast,
     onAfterFinalize,
     closeAllDrawers,
+    refreshSavedModels: refreshSavedModelsUI,
     openOfflinePanel: () => {
       closeAllDrawers();
       if (!getActiveModelGroup()) {

@@ -17,8 +17,9 @@ export function initLayerInspector({ showToast }) {
       state.clothesOpacity = parseInt(e.target.value, 10) / 100;
       opacityVal.textContent = `${e.target.value}%`;
       const hasOuterTargets = state.outerMeshes.length > 0 || state.materialSlotList.length > 0;
-      if (!state.xrayClothes && hasOuterTargets) {
-        state.xrayClothes = true;
+      if (state.xrayMode === 'off' && hasOuterTargets) {
+        state.xrayMode = 'clothes';
+        state.xraySubbarOpen = true;
       }
       applyClothesXray();
     });
@@ -34,9 +35,10 @@ export function initLayerInspector({ showToast }) {
     glassSlider.addEventListener('input', (e) => {
       state.bodyGlassOpacity = parseInt(e.target.value, 10) / 100;
       glassVal.textContent = `${e.target.value}%`;
-      if (!state.xrayClothes) state.xrayClothes = true;
-      if (!state.showInternalOrgans) state.showInternalOrgans = true;
-      if (!state.xrayBodyGlass) state.xrayBodyGlass = true;
+      if (state.xrayMode !== 'body') {
+        state.xrayMode = 'body';
+        state.xraySubbarOpen = true;
+      }
       applyClothesXray();
     });
   }

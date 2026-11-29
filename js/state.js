@@ -1,9 +1,11 @@
 export const state = {
   // Display & mode flags
-  xrayClothes: false,
+  xrayMode: 'off', // 'off' | 'clothes' | 'body'
+  xraySubbarOpen: false,
+  xrayClothes: false, // kept in sync with xrayMode !== 'off' for backward compatibility
   clothesOpacity: 0.22,
-  showInternalOrgans: true,
-  xrayBodyGlass: true,
+  showInternalOrgans: false, // independent 3D internal organs switch (defaults OFF)
+  xrayBodyGlass: false, // kept in sync with xrayMode === 'body'
   bodyGlassOpacity: 0.42,
   directOrganPick: false,
   activeHighlightedOrganIds: [],
@@ -72,11 +74,12 @@ export const state = {
   zTorsoMid: 0,
   calibBadgeText: 'Ready',
 
-  // Online Character Catalog state
+  // Online Character Catalog & Offline Save Session state
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   onlineActiveTab: 'ww',
   onlineIncludeSkins: true,
   onlineLoading: false,
+  activeOnlineSession: null, // { item, displayName, calibKey, format, modelBuffer, resourceBaseUrl, resolvedTextureUrls, parsedTexturePaths }
 
   // Base anchors & live calibrated planes (normalized height = 1.75m)
   baseAnchors: null,
@@ -97,6 +100,7 @@ export const state = {
     yAnkle: 0.115,
     torsoSpan: 0.51,
     torsoHalfWidth: 0.132,
+    shoulderHalfWidth: 0.165,
     zTorsoMid: 0,
   },
 

@@ -210,85 +210,99 @@ export function buildInternalOrgansGroup() {
  */
 export function updateInternalOrgansTransform() {
   if (!organsGroup) return;
-  const active = Boolean(state.xrayClothes && state.showInternalOrgans && getActiveModelGroup());
+  const active = Boolean(state.showInternalOrgans && getActiveModelGroup());
   organsGroup.visible = active;
   if (organHolders.size === 0) return;
 
   const a = state.anchors;
-  const spanScale = THREE.MathUtils.clamp(a.torsoSpan / 0.51, 0.72, 1.32);
+  const thoraxSpan = Math.max(0.10, a.yClavicle - a.yXiphoid);
+  const abdomenSpan = Math.max(0.14, a.yXiphoid - a.yPubis);
+  const thoraxScaleY = THREE.MathUtils.clamp(thoraxSpan / 0.165, 0.60, 1.24);
+  const abdomenScaleY = THREE.MathUtils.clamp(abdomenSpan / 0.33, 0.64, 1.26);
 
   // Target anchors along anatomical axis (+X = Left, -X = Right, +Z = Anterior)
+  // Lungs & Heart are anchored strictly inside the thoracic cage (yClavicle..yXiphoid)
   const specs = {
     heart: {
-      y: THREE.MathUtils.lerp(a.yMidChest, a.yXiphoid, 0.35),
+      y: THREE.MathUtils.lerp(a.ySternalAngle, a.yXiphoid, 0.56),
       normX: 0.16,
       normZ: 0.24,
-      rApprox: 0.040,
-      rx: 1.0, ry: 1.0, rz: 1.0,
+      rApprox: 0.038,
+      rx: 0.96, ry: 0.96, rz: 0.96,
+      region: 'thorax',
     },
     lung_right: {
-      y: THREE.MathUtils.lerp(a.ySternalAngle, a.yXiphoid, 0.50),
+      y: THREE.MathUtils.lerp(a.yClavicle, a.yXiphoid, 0.44),
       normX: -0.44,
       normZ: 0.02,
-      rApprox: 0.044,
-      rx: 0.92, ry: 1.05, rz: 0.88,
+      rApprox: 0.042,
+      rx: 0.90, ry: 0.92, rz: 0.86,
+      region: 'thorax',
     },
     lung_left: {
-      y: THREE.MathUtils.lerp(a.ySternalAngle, a.yXiphoid, 0.48),
+      y: THREE.MathUtils.lerp(a.yClavicle, a.yXiphoid, 0.43),
       normX: 0.46,
       normZ: -0.02,
-      rApprox: 0.042,
-      rx: 0.90, ry: 1.05, rz: 0.88,
+      rApprox: 0.040,
+      rx: 0.88, ry: 0.92, rz: 0.86,
+      region: 'thorax',
     },
     liver_gallbladder: {
-      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.42),
+      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.36),
       normX: -0.22,
       normZ: 0.18,
-      rApprox: 0.046,
-      rx: 0.95, ry: 0.92, rz: 0.88,
+      rApprox: 0.045,
+      rx: 0.94, ry: 0.90, rz: 0.86,
+      region: 'abdomen',
     },
     stomach: {
-      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.62),
+      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.54),
       normX: 0.24,
       normZ: 0.14,
-      rApprox: 0.036,
-      rx: 0.92, ry: 0.92, rz: 0.85,
+      rApprox: 0.035,
+      rx: 0.90, ry: 0.90, rz: 0.84,
+      region: 'abdomen',
     },
     spleen: {
-      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.46),
-      normX: 0.56,
+      y: THREE.MathUtils.lerp(a.yXiphoid, a.ySubcostal, 0.40),
+      normX: 0.54,
       normZ: -0.24,
       rApprox: 0.024,
-      rx: 0.90, ry: 0.90, rz: 0.90,
+      rx: 0.88, ry: 0.88, rz: 0.88,
+      region: 'abdomen',
     },
     // Right kidney is slightly LOWER than left kidney due to the right hepatic lobe
     kidney_right: {
-      y: THREE.MathUtils.lerp(a.ySubcostal, a.yUmbilicus, 0.54),
+      y: THREE.MathUtils.lerp(a.ySubcostal, a.yUmbilicus, 0.50),
       normX: -0.38,
       normZ: -0.36,
       rApprox: 0.024,
-      rx: 0.92, ry: 0.95, rz: 0.90,
+      rx: 0.90, ry: 0.94, rz: 0.88,
+      region: 'abdomen',
     },
     kidney_left: {
-      y: THREE.MathUtils.lerp(a.ySubcostal, a.yUmbilicus, 0.22),
+      y: THREE.MathUtils.lerp(a.ySubcostal, a.yUmbilicus, 0.20),
       normX: 0.38,
       normZ: -0.36,
       rApprox: 0.024,
-      rx: 0.92, ry: 0.95, rz: 0.90,
+      rx: 0.90, ry: 0.94, rz: 0.88,
+      region: 'abdomen',
     },
     cecum_appendix: {
-      y: THREE.MathUtils.lerp(a.yIntertubercular, a.yPubis, 0.48),
+      y: THREE.MathUtils.lerp(a.yIntertubercular, a.yPubis, 0.46),
       normX: -0.44,
       normZ: 0.16,
-      rApprox: 0.026,
-      rx: 0.92, ry: 0.92, rz: 0.88,
+      rApprox: 0.025,
+      rx: 0.90, ry: 0.90, rz: 0.86,
+      region: 'abdomen',
     },
     urinary_bladder: {
-      y: THREE.MathUtils.lerp(a.yIntertubercular, a.yPubis, 0.82),
+      y: THREE.MathUtils.lerp(a.yIntertubercular, a.yPubis, 0.80),
       normX: 0,
       normZ: 0.22,
-      rApprox: 0.026,
-      rx: 0.90, ry: 0.88, rz: 0.85,
+      rApprox: 0.025,
+      rx: 0.88, ry: 0.86, rz: 0.84,
+      region: 'abdomen',
     },
   };
 
@@ -297,15 +311,18 @@ export function updateInternalOrgansTransform() {
     if (!holder) continue;
 
     const m = getTorsoMetricsAtY(state.silhouetteProfile, spec.y, a.torsoHalfWidth, a.zTorsoMid);
-    const cavityHalfW = Math.max(0.055, m.halfWidth * 0.72);
-    const rawDepth = Math.max(0.075, m.frontZ - m.backZ);
+    // Guard against flared skirts/coats inflating PMX slice halfWidth or shifting centerZ
+    const safeHalfW = Math.min(m.halfWidth, a.torsoHalfWidth * 1.15);
+    const cavityHalfW = Math.max(0.052, safeHalfW * 0.72);
+    const rawDepth = THREE.MathUtils.clamp(m.frontZ - m.backZ, 0.075, safeHalfW * 1.9);
     const cavityHalfZ = Math.max(0.036, rawDepth * 0.36);
 
-    const widthScale = THREE.MathUtils.clamp(cavityHalfW / 0.095, 0.62, 1.32);
-    const depthScale = THREE.MathUtils.clamp(cavityHalfZ / 0.058, 0.62, 1.28);
+    const widthScale = THREE.MathUtils.clamp(cavityHalfW / 0.095, 0.60, 1.28);
+    const depthScale = THREE.MathUtils.clamp(cavityHalfZ / 0.058, 0.60, 1.24);
+    const regionScaleY = spec.region === 'thorax' ? thoraxScaleY : abdomenScaleY;
 
     const sx = spec.rx * widthScale;
-    const sy = spec.ry * spanScale;
+    const sy = spec.ry * regionScaleY;
     const sz = spec.rz * depthScale;
 
     let lx = spec.normX * cavityHalfW;
@@ -321,7 +338,8 @@ export function updateInternalOrgansTransform() {
       lz *= k;
     }
 
-    holder.group.position.set(m.centerX + lx, spec.y, m.centerZ + lz);
+    const safeCenterZ = Math.abs(m.centerZ - a.zTorsoMid) > 0.07 ? a.zTorsoMid : m.centerZ;
+    holder.group.position.set(m.centerX + lx, spec.y, safeCenterZ + lz);
     holder.baseScaleVec.set(sx, sy, sz);
     holder.group.scale.copy(holder.baseScaleVec);
   }

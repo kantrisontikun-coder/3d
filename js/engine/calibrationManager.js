@@ -81,35 +81,35 @@ export function computeBaseAnchors() {
 
     const clavY = avgY(j.clavicleL, j.clavicleR);
     if (j.neck && clavY !== null) {
-      yNeckBase = THREE.MathUtils.clamp(THREE.MathUtils.lerp(clavY, j.neck.y, 0.35), 1.33, 1.48);
+      yNeckBase = THREE.MathUtils.clamp(THREE.MathUtils.lerp(clavY, j.neck.y, 0.35), 1.28, 1.55);
       usedSkelTorso = true;
     } else if (j.neck) {
-      yNeckBase = THREE.MathUtils.clamp(j.neck.y - 0.01, 1.33, 1.48);
+      yNeckBase = THREE.MathUtils.clamp(j.neck.y - 0.01, 1.28, 1.55);
       usedSkelTorso = true;
     } else if (sil?.detectedNeckY) {
-      yNeckBase = THREE.MathUtils.clamp(sil.detectedNeckY - 0.025, 1.33, 1.48);
+      yNeckBase = THREE.MathUtils.clamp(sil.detectedNeckY - 0.025, 1.28, 1.55);
     }
 
     const thighY = avgY(j.thighL, j.thighR);
     if (thighY !== null) {
-      yPubis = THREE.MathUtils.clamp(thighY + 0.008, 0.80, 0.96);
-      yCrotch = THREE.MathUtils.clamp(thighY - 0.04, 0.75, 0.92);
+      yPubis = THREE.MathUtils.clamp(thighY + 0.008, 0.76, 1.04);
+      yCrotch = THREE.MathUtils.clamp(thighY - 0.04, 0.71, 0.99);
       usedSkelTorso = true;
     } else if (j.pelvis) {
-      yPubis = THREE.MathUtils.clamp(j.pelvis.y - 0.045, 0.80, 0.96);
+      yPubis = THREE.MathUtils.clamp(j.pelvis.y - 0.045, 0.76, 1.04);
       yCrotch = yPubis - 0.04;
       usedSkelTorso = true;
     } else if (sil?.detectedCrotchY) {
-      yCrotch = THREE.MathUtils.clamp(sil.detectedCrotchY, 0.76, 0.93);
+      yCrotch = THREE.MathUtils.clamp(sil.detectedCrotchY, 0.72, 0.98);
       yPubis = yCrotch + 0.042;
     }
 
     const kneeY = avgY(j.calfL, j.calfR);
-    if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.38, 0.63);
+    if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.36, 0.66);
     const footY = avgY(j.footL, j.footR);
-    if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.05, 0.22);
+    if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.04, 0.24);
 
-    const span = Math.max(0.42, yNeckBase - yPubis);
+    const span = Math.max(0.36, yNeckBase - yPubis);
     const nominalXiphoid = yNeckBase - planes.xiphoid * span;
     const nominalSubcostal = yNeckBase - planes.subcostal * span;
     const nominalUmbilicus = yNeckBase - planes.umbilicus * span;
@@ -144,19 +144,23 @@ export function computeBaseAnchors() {
   // Keep limb joints and torsoHalfWidth measured from skeleton + chest silhouette
   if (state.hasManualCalib) {
     const kneeY = avgY(j.calfL, j.calfR);
-    if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.38, 0.63);
+    if (kneeY !== null) yKnee = THREE.MathUtils.clamp(kneeY, 0.36, 0.66);
     const footY = avgY(j.footL, j.footR);
-    if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.05, 0.22);
+    if (footY !== null) yAnkle = THREE.MathUtils.clamp(footY, 0.04, 0.24);
   }
 
   const midChestProbeY = THREE.MathUtils.lerp(yNeckBase, yPubis, planes.midChest);
   const chestSlice = getTorsoMetricsAtY(sil, midChestProbeY, preset.torsoHalfWidth, zTorsoMid);
+  let shoulderHalfWidth = preset.torsoHalfWidth * 1.25;
   if (j.upperArmL && j.upperArmR) {
-    const armHalf = Math.abs(j.upperArmL.x - j.upperArmR.x) * 0.5 * 0.74;
+    const rawShoulderHalf = Math.abs(j.upperArmL.x - j.upperArmR.x) * 0.5;
+    shoulderHalfWidth = THREE.MathUtils.clamp(rawShoulderHalf, 0.115, 0.24);
+    const armHalf = rawShoulderHalf * 0.78;
     const blended = sil?.validCount >= 5 ? THREE.MathUtils.lerp(armHalf, chestSlice.halfWidth, 0.5) : armHalf;
-    torsoHalfWidth = THREE.MathUtils.clamp(blended, 0.10, 0.175);
+    torsoHalfWidth = THREE.MathUtils.clamp(blended, 0.095, 0.18);
   } else if (sil?.validCount >= 5) {
-    torsoHalfWidth = THREE.MathUtils.clamp(chestSlice.halfWidth, 0.10, 0.175);
+    torsoHalfWidth = THREE.MathUtils.clamp(chestSlice.halfWidth, 0.095, 0.18);
+    shoulderHalfWidth = torsoHalfWidth * 1.22;
   }
 
   // Chin position: fixed improper * 0.51 bug -> exact lerp!
@@ -164,10 +168,10 @@ export function computeBaseAnchors() {
   const yChin = THREE.MathUtils.clamp(
     headY ? THREE.MathUtils.lerp(yNeckBase, headY, 0.46) : yNeckBase + 0.08,
     yNeckBase + 0.05,
-    1.57
+    1.62
   );
 
-  const torsoSpan = THREE.MathUtils.clamp(yNeckBase - yPubis, 0.36, 0.68);
+  const torsoSpan = THREE.MathUtils.clamp(yNeckBase - yPubis, 0.32, 0.70);
   const finalPubis = yNeckBase - torsoSpan;
   const finalCrotch = Math.min(yCrotch, finalPubis - 0.032);
 
@@ -190,6 +194,7 @@ export function computeBaseAnchors() {
     yAnkle,
     torsoSpan,
     torsoHalfWidth,
+    shoulderHalfWidth,
     zTorsoMid,
     planeFracs: {
       clavicle: Math.min(0.05, fXiphoid * 0.10),
@@ -214,14 +219,14 @@ export function applyOffsetsAndRebuild() {
   const pf = b.planeFracs;
 
   const midTorso = (b.yNeckBase + b.yPubis) * 0.5;
-  const halfSpan = THREE.MathUtils.clamp((b.torsoSpan * sc) * 0.5, 0.18, 0.38);
+  const halfSpan = THREE.MathUtils.clamp((b.torsoSpan * sc) * 0.5, 0.16, 0.38);
   const yNeckBase = midTorso + halfSpan + dy;
   const torsoSpan = halfSpan * 2;
   const planeY = (f) => yNeckBase - f * torsoSpan;
 
   const yPubis = planeY(pf.pubis);
   const yCrotch = yPubis - 0.040;
-  const yChin = THREE.MathUtils.clamp(b.yChin + dy, yNeckBase + 0.05, 1.60);
+  const yChin = THREE.MathUtils.clamp(b.yChin + dy, yNeckBase + 0.05, 1.64);
 
   state.anchors = {
     yHeadTop: 1.75 + dy,
@@ -240,6 +245,7 @@ export function applyOffsetsAndRebuild() {
     yAnkle: b.yAnkle + dy,
     torsoSpan,
     torsoHalfWidth: b.torsoHalfWidth,
+    shoulderHalfWidth: b.shoulderHalfWidth ?? b.torsoHalfWidth * 1.22,
     zTorsoMid: b.zTorsoMid,
   };
 

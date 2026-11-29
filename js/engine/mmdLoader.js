@@ -303,13 +303,44 @@ function disposeTempMesh(mesh) {
   });
 }
 
+const EYE_OVERLAY_RE = /highlight|eye[\s_-]?hi|eye[\s_-]?light|eye[\s_-]?star|eye[\s_-]?shadow|cornea|tear|blush|sparkle|shine|lens|glass|ハイライト|瞳光|目光|眼影|涙|頬染|照れ|赤面/i;
+const ADDITIVE_FX_RE = /highlight|eye[\s_-]?hi|eye[\s_-]?light|eye[\s_-]?star|sparkle|shine|glow|fx|effect|halo|star|light|ハイライト|瞳光|目光|星|光/i;
+
+/**
+ * Normalizes any PMX/MMD relative texture path (`Tex\Eye_Hi.PNG`, `./tex/a.png`, `sub/../tex/a.png`)
+ * into a canonical lowercase forward-slash key for reliable offline Blob Map lookups.
+ */
+export function normalizeBundleTexKey(rawPath = '') {
+  if (!rawPath || typeof rawPath !== 'string') return '';
+  let s = rawPath.trim().split('?')[0].split('#')[0];
+  if (!s) return '';
+  s = s.replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = s.split('/');
+  const stack = [];
+  for (const seg of parts) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') {
+      if (stack.length > 0) stack.pop();
+    } else {
+      stack.push(seg);
+    }
+  }
+  return stack.join('/').toLowerCase();
+}
+
+function getBasenameKey(normPath) {
+  const idx = normPath.lastIndexOf('/');
+  return idx >= 0 ? normPath.slice(idx + 1) : normPath;
+}
+
 /**
  * Inspects UV pixels mapped by a material slot to distinguish:
  * - Opaque (`transparent: false, alphaTest: 0, depthWrite: true`)
  * - Cutout (`transparent: false, alphaTest: 0.42, depthWrite: true` for crisp lace/lashes/feathers)
- * - Semi-transparent (`transparent: true, alphaTest: 0.01, depthWrite: false` for sheer fabrics/shadows)
+ * - Semi-transparent / Eye Overlay (`transparent: true, alphaTest: 0.008, depthWrite: false`)
+ * Properly respects WebGL `tex.flipY` (1 - v) so top/bottom UV regions are never sampled upside down!
  */
-function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
+export function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
   if (!mat || !tex || !tex.image || mat.userData?.MMD?.isHiddenMorphOverlay) return;
   const baseOpacity = Number.isFinite(mat.userData?.MMD?.diffuseAlpha)
     ? mat.userData.MMD.diffuseAlpha
@@ -322,6 +353,11 @@ function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
     mat.depthWrite = false;
     return;
   }
+
+  const mmdMeta = mat.userData?.MMD || {};
+  const matLabel = `${mmdMeta.rawName || mat.name || ''} ${mmdMeta.englishName || ''}`;
+  const isEyeOverlay = EYE_OVERLAY_RE.test(matLabel);
+  const envFlag = mmdMeta.envFlag ?? 0;
 
   let imgData = null;
   const img = tex.image;
@@ -349,9 +385,9 @@ function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
   }
 
   if (!imgData || !imgData.data || !geometry?.groups?.[groupIndex]) {
-    if (baseOpacity < 0.99) {
+    if (baseOpacity < 0.99 || isEyeOverlay) {
       mat.transparent = true;
-      mat.alphaTest = 0.01;
+      mat.alphaTest = 0.008;
       mat.depthWrite = false;
     }
     return;
@@ -367,32 +403,83 @@ function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
   const px = imgData.data;
   if (px.length !== W * H * 4) return;
 
+  // WebGL TextureLoader sets flipY=true (v=0 is bottom), whereas 2D Canvas ImageData has y=0 at top!
+  const flipY = tex.flipY !== false;
+  const wrap01 = (val) => ((val % 1) + 1) % 1;
+
   let sampled = 0;
   let cutoutZero = 0;
   let semiTrans = 0;
+  let nearBlackOpaque = 0;
   const triCount = Math.floor(group.count / 3);
-  const stepTri = Math.max(1, Math.floor(triCount / 160));
+  const denseSample = isEyeOverlay || triCount <= 80;
+  const stepTri = denseSample ? 1 : Math.max(1, Math.floor(triCount / 160));
+
+  const probeUV = (u, v) => {
+    const su = wrap01(u);
+    const sv = flipY ? (1 - wrap01(v)) : wrap01(v);
+    const x = Math.min(W - 1, Math.max(0, Math.floor(su * W)));
+    const y = Math.min(H - 1, Math.max(0, Math.floor(sv * H)));
+    const pOff = (y * W + x) * 4;
+    const r = px[pOff];
+    const g = px[pOff + 1];
+    const b = px[pOff + 2];
+    const a = px[pOff + 3];
+    sampled++;
+    if (a < 18) cutoutZero++;
+    else if (a < 238) semiTrans++;
+    else if (Math.max(r, g, b) < 22) nearBlackOpaque++;
+  };
 
   for (let t = 0; t < triCount; t += stepTri) {
     const baseI = group.start + t * 3;
     const i0 = idxArr[baseI];
     const i1 = idxArr[baseI + 1];
     const i2 = idxArr[baseI + 2];
-    const u = (uvs[i0 * 2] + uvs[i1 * 2] + uvs[i2 * 2]) / 3;
-    const v = (uvs[i0 * 2 + 1] + uvs[i1 * 2 + 1] + uvs[i2 * 2 + 1]) / 3;
+    const u0 = uvs[i0 * 2];
+    const v0 = uvs[i0 * 2 + 1];
+    const u1 = uvs[i1 * 2];
+    const v1 = uvs[i1 * 2 + 1];
+    const u2 = uvs[i2 * 2];
+    const v2 = uvs[i2 * 2 + 1];
 
-    let x = Math.floor(u * W) % W;
-    let y = Math.floor(v * H) % H;
-    if (x < 0) x += W;
-    if (y < 0) y += H;
-
-    const a = px[(y * W + x) * 4 + 3];
-    sampled++;
-    if (a < 18) cutoutZero++;
-    else if (a < 235) semiTrans++;
+    probeUV((u0 + u1 + u2) / 3, (v0 + v1 + v2) / 3);
+    if (denseSample) {
+      // Sample mid-edges as well so small eye-highlight quads never miss transparent margins
+      probeUV((u0 + u1) * 0.5, (v0 + v1) * 0.5);
+      probeUV((u1 + u2) * 0.5, (v1 + v2) * 0.5);
+      probeUV((u2 + u0) * 0.5, (v2 + v0) * 0.5);
+    }
   }
 
   if (sampled === 0) return;
+
+  if (isEyeOverlay) {
+    if (semiTrans > 0 || cutoutZero > 0 || baseOpacity < 0.99) {
+      mat.transparent = true;
+      mat.alphaTest = 0.008;
+      mat.depthWrite = false;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -1;
+      mat.polygonOffsetUnits = -1;
+    } else if (nearBlackOpaque / sampled >= 0.25 || envFlag === 2) {
+      // RGB black-background eye sparkle/highlight overlay -> Additive blending so it never turns the eye solid white!
+      mat.transparent = true;
+      mat.alphaTest = 0.004;
+      mat.depthWrite = false;
+      mat.blending = THREE.AdditiveBlending;
+      mat.polygonOffset = true;
+      mat.polygonOffsetFactor = -1;
+      mat.polygonOffsetUnits = -1;
+    } else {
+      // Fallback: prevent opaque white plane from occluding iris behind it
+      mat.transparent = true;
+      mat.alphaTest = 0.01;
+      mat.depthWrite = false;
+    }
+    mat.needsUpdate = true;
+    return;
+  }
 
   if (baseOpacity < 0.99) {
     mat.transparent = true;
@@ -416,13 +503,35 @@ function classifyMaterialAlphaFromTexture(mat, tex, geometry, groupIndex) {
 }
 
 /**
+ * Extracts all unique relative texture/sphere/toon paths referenced inside a parsed PMX/PMD object.
+ */
+function extractPmxTexturePaths(data) {
+  const paths = new Set();
+  if (Array.isArray(data?.textures)) {
+    for (const p of data.textures) {
+      if (typeof p === 'string' && p.trim()) paths.add(p.trim());
+    }
+  }
+  if (Array.isArray(data?.materials)) {
+    for (const m of data.materials) {
+      if (typeof m?.fileName === 'string' && m.fileName.trim()) paths.add(m.fileName.trim());
+      if (typeof m?.envFileName === 'string' && m.envFileName.trim()) paths.add(m.envFileName.trim());
+      if (m?.toonFlag === 0 && typeof m?.toonFileName === 'string' && m.toonFileName.trim()) {
+        paths.add(m.toonFileName.trim());
+      }
+    }
+  }
+  return Array.from(paths);
+}
+
+/**
  * Builds an MMD SkinnedMesh wrapped in a THREE.Group from an in-memory .pmx/.pmd ArrayBuffer.
- * Fixes MMDLoader Backface Culling, ColorSpace, Cutout Alpha, Blending, and Case-Insensitive Fallbacks.
+ * Supports both online remote base URLs (with 3-tier case fallback) and fully offline `offlineBlobMap` bundles.
  */
 export async function loadMMDFromBuffer(
   buffer,
   resourceBaseUrl = '',
-  { displayName = 'MMD Character', signal, onProgress } = {}
+  { displayName = 'MMD Character', offlineBlobMap = null, signal, onProgress } = {}
 ) {
   if (signal?.aborted) {
     throw new DOMException('ยกเลิกการโหลดโมเดลแล้ว', 'AbortError');
@@ -433,8 +542,21 @@ export async function loadMMDFromBuffer(
     throw new Error('ไฟล์นี้ไม่ใช่โมเดล MMD (.pmx/.pmd) ที่รองรับ');
   }
 
+  const isOfflineBundle = Boolean(offlineBlobMap && offlineBlobMap.size > 0);
+  const offlineBaseLookup = new Map();
+  if (isOfflineBundle) {
+    for (const [k, v] of offlineBlobMap.entries()) {
+      const base = getBasenameKey(k);
+      if (base && !offlineBaseLookup.has(base)) {
+        offlineBaseLookup.set(base, v);
+      }
+    }
+  }
+
   let itemsStarted = 0;
   const finalFailedUrls = new Set();
+  const resolvedTextureUrls = new Map(); // normalizedKey -> final working remote URL
+  const texRecoveryHooks = new WeakMap(); // Texture -> Array<() => void>
   let managerSettled = false;
   let resolveTextures = null;
 
@@ -478,41 +600,72 @@ export async function loadMMDFromBuffer(
     return Array.from(new Set(cands));
   };
 
+  const resolveOfflineBlobUrl = (rawUrl) => {
+    if (!isOfflineBundle) return null;
+    if (typeof rawUrl !== 'string') return null;
+    if (rawUrl.startsWith('blob:') || rawUrl.startsWith('data:')) return rawUrl;
+    const key = normalizeBundleTexKey(rawUrl);
+    if (key && offlineBlobMap.has(key)) return offlineBlobMap.get(key);
+    const base = getBasenameKey(key);
+    if (base && offlineBaseLookup.has(base)) return offlineBaseLookup.get(base);
+    return FALLBACK_1X1_PNG;
+  };
+
   const manager = new THREE.LoadingManager();
-  manager.setURLModifier((url) => normalizeRemoteResourceUrl(url, resourceBaseUrl));
+  manager.setURLModifier((url) => {
+    if (isOfflineBundle) {
+      return resolveOfflineBlobUrl(url);
+    }
+    return normalizeRemoteResourceUrl(url, resourceBaseUrl);
+  });
 
   const wrapCaseFallback = (texLoader, isTga = false) => {
     const origLoad = texLoader.load.bind(texLoader);
     texLoader.load = (url, onLoad, onProgressCb, onErrorCb) => {
+      const normKey = normalizeBundleTexKey(url);
       const resolved = manager.resolveURL(url);
       let primaryTex = null;
 
-      const handleSuccess = (tex) => {
-        // Ensure linear vs sRGB color space & sharpness on every loaded texture
+      const handleSuccess = (tex, finalUrl = resolved) => {
+        if (normKey && finalUrl && /^https?:\/\//i.test(finalUrl)) {
+          resolvedTextureUrls.set(normKey, finalUrl);
+        }
+        // Ensure sRGB color space, mipmaps & sharpness on every async-loaded texture
         enhanceTextureSharpness(tex, { isToon: false, isColor: true });
         if (onLoad) onLoad(tex);
-        schedulePostTextureFrames(2);
+        const hooks = texRecoveryHooks.get(tex);
+        if (hooks) hooks.forEach((fn) => fn(tex));
+        schedulePostTextureFrames(3);
       };
 
-      const finishWithRecoveredTex = (altTex) => {
+      const finishWithRecoveredTex = (altTex, finalUrl) => {
         if (primaryTex && altTex) {
           primaryTex.image = altTex.image;
           if (altTex.format) primaryTex.format = altTex.format;
           if (altTex.type) primaryTex.type = altTex.type;
+          primaryTex._loadFailed = false;
           enhanceTextureSharpness(primaryTex, { isToon: false, isColor: true });
           // Dispose duplicate Texture shell cleanly without dropping shared .image
           altTex.image = null;
           altTex.dispose();
         }
-        handleSuccess(primaryTex || altTex);
+        handleSuccess(primaryTex || altTex, finalUrl);
       };
 
       primaryTex = origLoad(
         url,
-        handleSuccess,
+        (tex) => handleSuccess(tex, resolved),
         onProgressCb,
         async (err) => {
           if (signal?.aborted) return;
+
+          // Offline bundle mode: never hit external network or GitHub API
+          if (isOfflineBundle) {
+            if (primaryTex) primaryTex._loadFailed = true;
+            finalFailedUrls.add(url);
+            if (onErrorCb) onErrorCb(err);
+            return;
+          }
 
           // Tier 2: Fast local guess variants (Tex/ -> tex/, Upper.PNG -> lower.png)
           const fastCands = buildFastFallbackUrls(resolved);
@@ -522,7 +675,7 @@ export async function loadMMDFromBuffer(
               origLoad(
                 altUrl,
                 (altTex) => {
-                  finishWithRecoveredTex(altTex);
+                  finishWithRecoveredTex(altTex, altUrl);
                   res(true);
                 },
                 undefined,
@@ -543,7 +696,7 @@ export async function loadMMDFromBuffer(
                 (targetLoader === texLoader ? origLoad : targetLoader.load.bind(targetLoader))(
                   exactCaseUrl,
                   (altTex) => {
-                    finishWithRecoveredTex(altTex);
+                    finishWithRecoveredTex(altTex, exactCaseUrl);
                     res(true);
                   },
                   undefined,
@@ -554,6 +707,7 @@ export async function loadMMDFromBuffer(
             }
           }
 
+          if (primaryTex) primaryTex._loadFailed = true;
           finalFailedUrls.add(resolved);
           if (onErrorCb) onErrorCb(err);
         }
@@ -592,6 +746,7 @@ export async function loadMMDFromBuffer(
 
   const parser = loader._getParser();
   const data = ext === 'pmd' ? parser.parsePmd(buffer, true) : parser.parsePmx(buffer, true);
+  const parsedTexturePaths = extractPmxTexturePaths(data);
 
   let mesh;
   try {
@@ -609,7 +764,7 @@ export async function loadMMDFromBuffer(
     throw new Error('ไม่พบข้อมูลตาข่าย 3 มิติ (Geometry) ในไฟล์โมเดลนี้');
   }
 
-  // Apply Phase 1 MMD Material & Culling Fidelity using parsed binary metadata
+  // Apply Phase 3 MMD Material, Eye Overlay & Crispness Fidelity using parsed binary metadata
   const rawMatsMeta = data.materials || [];
   const matsArr = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 
@@ -621,12 +776,17 @@ export async function loadMMDFromBuffer(
 
     const diffuseAlpha = pmxMat?.diffuse ? pmxMat.diffuse[3] : (Number.isFinite(mat.opacity) ? mat.opacity : 1.0);
     const matFlag = pmxMat?.flag ?? 0;
+    const envFlag = pmxMat?.envFlag ?? 0;
+    const rawName = pmxMat?.name || mat.name || '';
+    const englishName = pmxMat?.englishName || '';
+    const labelCombo = `${rawName} ${englishName}`;
 
-    mat.userData.MMD.rawName = pmxMat?.name || mat.name || '';
-    mat.userData.MMD.englishName = pmxMat?.englishName || '';
+    mat.userData.MMD.materialIndex = idx;
+    mat.userData.MMD.rawName = rawName;
+    mat.userData.MMD.englishName = englishName;
     mat.userData.MMD.flag = matFlag;
     mat.userData.MMD.diffuseAlpha = diffuseAlpha;
-    mat.userData.MMD.envFlag = pmxMat?.envFlag ?? 0;
+    mat.userData.MMD.envFlag = envFlag;
     mat.userData.MMD.toonFlag = pmxMat?.toonFlag ?? 0;
 
     // Crucial Fidelity Fix: Respect PMX DoubleSide flag (bit 0) so co-planar linings (e.g. 裙擺+) never overwrite outer skirt!
@@ -634,14 +794,24 @@ export async function loadMMDFromBuffer(
       mat.side = (matFlag & 0x01) === 1 ? THREE.DoubleSide : THREE.FrontSide;
     }
 
-    // Use standard NormalBlending on alpha:true canvas so dark CSS studio backdrops never bleed through
-    mat.blending = THREE.NormalBlending;
-    mat.blendSrc = THREE.SrcAlphaFactor;
-    mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    // Preserve AdditiveBlending on additive sphere (.spa) highlight/FX layers; use NormalBlending on regular surfaces
+    const isAdditiveOverlay = envFlag === 2 && ADDITIVE_FX_RE.test(labelCombo);
+    if (isAdditiveOverlay) {
+      mat.blending = THREE.AdditiveBlending;
+      mat.transparent = true;
+      mat.depthWrite = false;
+    } else {
+      mat.blending = THREE.NormalBlending;
+      mat.blendSrc = THREE.SrcAlphaFactor;
+      mat.blendDst = THREE.OneMinusSrcAlphaFactor;
+    }
 
-    // Prevent excessive ambient-as-emissive glow washing out pastel anime textures
+    // Reduce flat ambient-as-emissive haze so PMX fabric & face lines look sharp like GLB / babylon-mmd
     if (mat.emissive && mat.map) {
-      mat.emissiveIntensity = 0.65;
+      mat.emissiveIntensity = 0.30;
+    }
+    if (mat.specular && typeof mat.shininess === 'number' && !/metal|armor|gem|gold|silver|glass|eye|金属|金屬|瞳|目/i.test(labelCombo)) {
+      mat.specular.multiplyScalar(0.45);
     }
 
     // Zero-alpha morph overlay materials (e.g. blush / blush+ overlays) stay hidden until needed
@@ -661,11 +831,16 @@ export async function loadMMDFromBuffer(
     }
     if (mat.map) {
       enhanceTextureSharpness(mat.map, { isToon: false, isColor: true });
+      const reclassify = (loadedTex) => {
+        enhanceTextureSharpness(loadedTex, { isToon: false, isColor: true });
+        classifyMaterialAlphaFromTexture(mat, loadedTex, mesh.geometry, idx);
+      };
+      const existingHooks = texRecoveryHooks.get(mat.map) || [];
+      existingHooks.push(reclassify);
+      texRecoveryHooks.set(mat.map, existingHooks);
+
       if (Array.isArray(mat.map.readyCallbacks)) {
-        mat.map.readyCallbacks.push((loadedTex) => {
-          enhanceTextureSharpness(loadedTex, { isToon: false, isColor: true });
-          classifyMaterialAlphaFromTexture(mat, loadedTex, mesh.geometry, idx);
-        });
+        mat.map.readyCallbacks.push(reclassify);
       }
       // If image already cached synchronously, classify immediately
       if (mat.map.image) {
@@ -679,7 +854,7 @@ export async function loadMMDFromBuffer(
   rootGroup.name = displayName;
   rootGroup.add(mesh);
 
-  // Wait up to 12s for remote textures to settle cleanly before revealing model
+  // Wait up to 12s for textures to settle cleanly before revealing model
   if (itemsStarted > 0 && !managerSettled) {
     await new Promise((resolve, reject) => {
       let aborted = false;
@@ -712,9 +887,23 @@ export async function loadMMDFromBuffer(
     });
   }
 
-  // Final alpha & sharpness sweep once initial textures settle
+  // Final alpha, eye-overlay 404 guard & sharpness sweep once initial textures settle
   matsArr.forEach((mat, idx) => {
     if (!mat) return;
+    const mmdMeta = mat.userData?.MMD || {};
+    const labelCombo = `${mmdMeta.rawName || mat.name || ''} ${mmdMeta.englishName || ''}`;
+
+    if (mat.map && mat.map._loadFailed && EYE_OVERLAY_RE.test(labelCombo)) {
+      // Prevent missing eye-highlight / cornea texture from rendering as a solid white rectangle covering the iris!
+      mat.visible = false;
+      mat.transparent = true;
+      mat.opacity = 0;
+      mat.depthWrite = false;
+      mmdMeta.isHiddenMorphOverlay = true;
+      mat.needsUpdate = true;
+      return;
+    }
+
     if (mat.map && mat.map.image) {
       enhanceTextureSharpness(mat.map, { isToon: false, isColor: true });
       classifyMaterialAlphaFromTexture(mat, mat.map, mesh.geometry, idx);
@@ -735,6 +924,9 @@ export async function loadMMDFromBuffer(
     failedTextureCount: finalFailedUrls.size,
     materialCount: matsArr.length,
     boneCount: mesh.skeleton?.bones?.length || 0,
+    resolvedTextureUrls,
+    parsedTexturePaths,
+    rawBuffer: buffer,
   };
 }
 
@@ -770,4 +962,134 @@ export async function loadMMDFromUrl(
     signal,
     onProgress,
   });
+}
+
+/**
+ * Collects every texture/sphere/toon file referenced by a PMX/PMD buffer as bit-exact Blobs
+ * for complete Offline Bundle storage in IndexedDB (uses resolved URLs + browser HTTP cache).
+ */
+export async function collectMmdBundleTextures({
+  pmxBuffer,
+  resourceBaseUrl = '',
+  resolvedTextureUrls = null,
+  parsedTexturePaths = null,
+  signal,
+  onProgress,
+}) {
+  let texPaths = Array.isArray(parsedTexturePaths) && parsedTexturePaths.length > 0
+    ? parsedTexturePaths
+    : null;
+
+  if (!texPaths) {
+    const ext = detectMMDFormat(pmxBuffer);
+    const tmpLoader = new MMDLoader();
+    const parser = tmpLoader._getParser();
+    const data = ext === 'pmd' ? parser.parsePmd(pmxBuffer, true) : parser.parsePmx(pmxBuffer, true);
+    texPaths = extractPmxTexturePaths(data);
+  }
+
+  // Deduplicate by normalized lowercase relative path
+  const uniqueMap = new Map();
+  for (const raw of texPaths) {
+    const key = normalizeBundleTexKey(raw);
+    if (!key || raw.startsWith('data:') || raw.startsWith('blob:')) continue;
+    if (!uniqueMap.has(key)) uniqueMap.set(key, raw);
+  }
+
+  const entries = Array.from(uniqueMap.entries());
+  const total = entries.length;
+  const textures = [];
+  let totalBytes = 0;
+  let failedCount = 0;
+  let completed = 0;
+
+  const normalizedBaseUrl = resourceBaseUrl
+    ? (resourceBaseUrl.endsWith('/') ? resourceBaseUrl : `${resourceBaseUrl}/`)
+    : '';
+
+  const fetchOne = async ([key, rawPath]) => {
+    if (signal?.aborted) throw new DOMException('ยกเลิกการบันทึกแล้ว', 'AbortError');
+    const cands = [];
+    const knownUrl = resolvedTextureUrls instanceof Map ? resolvedTextureUrls.get(key) : null;
+    if (knownUrl) cands.push(knownUrl);
+
+    const primaryUrl = normalizeRemoteResourceUrl(rawPath, resourceBaseUrl);
+    if (primaryUrl && !cands.includes(primaryUrl) && /^https?:\/\//i.test(primaryUrl)) {
+      cands.push(primaryUrl);
+    }
+
+    // Add fast lowercase directory/file fallback candidates if primary wasn't pre-resolved
+    if (!knownUrl && primaryUrl && normalizedBaseUrl && primaryUrl.startsWith(normalizedBaseUrl)) {
+      const rel = primaryUrl.slice(normalizedBaseUrl.length);
+      const slashIdx = rel.lastIndexOf('/');
+      if (slashIdx > 0) {
+        const d = rel.slice(0, slashIdx);
+        const f = rel.slice(slashIdx + 1);
+        cands.push(`${normalizedBaseUrl}${d.toLowerCase()}/${f}`);
+        cands.push(`${normalizedBaseUrl}${d.toLowerCase()}/${f.toLowerCase()}`);
+      } else {
+        cands.push(`${normalizedBaseUrl}${rel.toLowerCase()}`);
+      }
+    }
+
+    const tried = new Set();
+    let blob = null;
+
+    for (const url of cands) {
+      if (!url || tried.has(url)) continue;
+      tried.add(url);
+      try {
+        const res = await fetch(url, { mode: 'cors', cache: 'force-cache', signal });
+        if (res.ok) {
+          blob = await res.blob();
+          break;
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError') throw err;
+      }
+    }
+
+    // Tier 3 GitHub case-insensitive fallback if needed
+    if (!blob && primaryUrl && primaryUrl.startsWith('https://raw.githubusercontent.com/')) {
+      const exactUrl = await resolveRepoFileCaseInsensitive(primaryUrl, signal);
+      if (exactUrl && !tried.has(exactUrl)) {
+        try {
+          const res = await fetch(exactUrl, { mode: 'cors', cache: 'force-cache', signal });
+          if (res.ok) blob = await res.blob();
+        } catch (err) {
+          if (err?.name === 'AbortError') throw err;
+        }
+      }
+    }
+
+    if (blob && blob.size > 0) {
+      textures.push({ key, relPath: rawPath, blob });
+      totalBytes += blob.size;
+    } else {
+      failedCount++;
+    }
+
+    completed++;
+    if (onProgress) {
+      onProgress({
+        stage: 'textures',
+        loaded: completed,
+        total,
+        percent: total > 0 ? Math.min(96, Math.round(15 + (completed / total) * 80)) : 95,
+      });
+    }
+  };
+
+  // Run with bounded concurrency (4) to stay responsive on mobile
+  const CONCURRENCY = 4;
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, Math.max(1, entries.length)) }, async () => {
+    while (cursor < entries.length) {
+      const item = entries[cursor++];
+      await fetchOne(item);
+    }
+  });
+  await Promise.all(workers);
+
+  return { textures, totalBytes, failedCount };
 }

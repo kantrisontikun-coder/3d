@@ -71,7 +71,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
         </svg>
-        <span>โปร่งชุด</span>
+        <span>โปร่งแสง</span>
       </button>
 
       <button id="btn-overlays" type="button" class="top-btn">
@@ -97,16 +97,19 @@
       </button>
     </nav>
 
-    <!-- Contextual X-Ray & Internal Organs Mini-Bar (only visible when X-Ray Clothes is ON) -->
-    <div id="xray-subbar" class="xray-subbar glass-surface hidden" role="toolbar" aria-label="ตัวเลือกโปร่งชุดและอวัยวะภายใน">
-      <button id="btn-toggle-organs" type="button" class="xray-chip-btn active-tool" title="แสดงอวัยวะภายใน 3 มิติในช่องอกและช่องท้อง">
+    <!-- Contextual X-Ray & Independent 3D Internal Organs Mini-Bar -->
+    <div id="xray-subbar" class="xray-subbar glass-surface hidden" role="toolbar" aria-label="โหมดความโปร่งแสงและอวัยวะภายใน 3 มิติ">
+      <button id="btn-xray-mode-clothes" type="button" class="xray-chip-btn" title="โปร่งแสงเฉพาะชุด/กระโปรง/เครื่องประดับ ผิวตัวและหน้าทึบ 100%">
+        <span>โปร่งชุด</span>
+      </button>
+      <button id="btn-xray-mode-body" type="button" class="xray-chip-btn" title="โปร่งแสงทั้งชุดและผิวลำตัว (ปกป้องใบหน้า ตา และปากให้ทึบปกติ)">
+        <span>โปร่งทั้งตัว</span>
+      </button>
+      <button id="btn-toggle-organs" type="button" class="xray-chip-btn" title="เปิด/ปิดอวัยวะภายใน 3 มิติอย่างอิสระ">
         <span>อวัยวะ 3D</span>
       </button>
-      <button id="btn-toggle-body-glass" type="button" class="xray-chip-btn active-tool" title="ทำให้ผิวลำตัวโปร่งกึ่งแก้วเพื่อเห็นอวัยวะภายในชัดขึ้น">
-        <span>ผิวโปร่งกึ่งแก้ว</span>
-      </button>
-      <button id="btn-toggle-organ-pick" type="button" class="xray-chip-btn" title="สลับเป็นจิ้มเลือกอวัยวะ 3 มิติภายในโดยตรง">
-        <span>จิ้มอวัยวะตรง</span>
+      <button id="btn-toggle-organ-pick" type="button" class="xray-chip-btn" disabled title="จิ้มเลือกอวัยวะภายใน 3 มิติโดยตรง (ใช้ได้เมื่อเปิดอวัยวะ 3D)">
+        <span>จิ้มอวัยวะ</span>
       </button>
     </div>
   </header>
@@ -279,6 +282,14 @@
         </button>
       </div>
 
+      <div id="online-active-save-bar" class="online-active-save-bar hidden">
+        <div class="online-save-info">
+          <span class="online-save-kicker">โมเดลออนไลน์ปัจจุบัน</span>
+          <span id="online-active-save-name" class="online-save-name">-</span>
+        </div>
+        <button id="btn-save-current-offline" type="button" class="mini-link-btn is-accent">บันทึกใช้ออฟไลน์</button>
+      </div>
+
       <div id="online-tabs" class="online-tabs"></div>
 
       <div class="online-filter-row">
@@ -303,6 +314,13 @@
 
       <div id="online-catalog-grid" class="online-catalog-grid custom-scroll"></div>
     </div>
+
+    <button id="btn-quick-save-offline" type="button" class="quick-save-pill glass-surface hidden" title="บันทึกโมเดลออนไลน์นี้เก็บลงเครื่องไว้เปิดใช้ออฟไลน์">
+      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      </svg>
+      <span id="quick-save-offline-label">บันทึกใช้ออฟไลน์</span>
+    </button>
 
     <div class="pill-btn-row">
       <button id="btn-saved-models" type="button" class="floating-pill glass-surface" title="โมเดลที่บันทึกในเครื่อง (ออฟไลน์)">
@@ -465,16 +483,20 @@
 
       <!-- Tab 2: Mesh Layer Inspector -->
       <div id="tab-layers-body" class="hidden" style="display:flex;flex-direction:column;gap:8px">
+        <button id="btn-layers-toggle-organs" type="button" class="toggle-row">
+          <span>แสดงอวัยวะภายใน 3D</span>
+          <span id="layers-organs-indicator" class="toggle-pill">ปิด</span>
+        </button>
         <div>
           <div class="section-label">
-            <span>ความทึบของชุด (โหมดโปร่ง)</span>
+            <span>ความทึบของชุด (โปร่งชุด)</span>
             <span id="clothes-opacity-val" class="mono-val">22%</span>
           </div>
           <input id="clothes-opacity-slider" type="range" min="5" max="85" step="1" value="22" class="range-input" />
         </div>
         <div>
           <div class="section-label">
-            <span>ความทึบผิวลำตัว (X-Ray อวัยวะ)</span>
+            <span>ความทึบผิวลำตัว (โปร่งทั้งตัว)</span>
             <span id="body-glass-val" class="mono-val">42%</span>
           </div>
           <input id="body-glass-slider" type="range" min="25" max="75" step="1" value="42" class="range-input" />

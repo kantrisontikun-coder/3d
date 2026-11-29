@@ -56,7 +56,7 @@ function renderOrganPills(zoneId, focusOrganId = null) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'organ-chip';
-    const isActive = state.xrayClothes && state.showInternalOrgans &&
+    const isActive = state.showInternalOrgans &&
       (focusOrganId === org.id || state.activeHighlightedOrganIds.includes(org.id));
     if (isActive) chip.classList.add('is-active');
 
@@ -69,12 +69,17 @@ function renderOrganPills(zoneId, focusOrganId = null) {
 
     chip.append(dot, label);
     chip.addEventListener('click', () => {
-      if (!state.xrayClothes || !state.showInternalOrgans) {
-        state.xrayClothes = true;
+      let changed = false;
+      if (!state.showInternalOrgans) {
         state.showInternalOrgans = true;
-        state.xrayBodyGlass = true;
-        applyClothesXray();
+        state.xraySubbarOpen = true;
+        changed = true;
       }
+      if (state.xrayMode === 'off') {
+        state.xrayMode = 'body';
+        changed = true;
+      }
+      if (changed) applyClothesXray();
       highlightOrganById(org.id);
       pillsEl.querySelectorAll('.organ-chip').forEach((el) => el.classList.remove('is-active'));
       chip.classList.add('is-active');

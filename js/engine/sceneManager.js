@@ -163,8 +163,10 @@ export function enhanceTextureSharpness(tex, { isToon = false, isColor = false }
   const maxAniso = renderer?.capabilities?.getMaxAnisotropy
     ? renderer.capabilities.getMaxAnisotropy()
     : 4;
-  const cap = state.perfMode === 'lite' ? 4 : 8;
+  const cap = state.perfMode === 'lite' ? 4 : (state.perfMode === 'high' ? 16 : 8);
   tex.anisotropy = Math.max(1, Math.min(cap, maxAniso || 4));
+  // Ensure mipmaps are actually generated (critical for TGALoader DataTextures & async PMX textures!)
+  tex.generateMipmaps = true;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.needsUpdate = true;
@@ -197,17 +199,17 @@ export function applyLightingProfile(profile = 'pbr_glb') {
   if (!renderer || !hemiLight || !keyLight || !fillLight || !rimLight) return;
 
   if (profile === 'anime_mmd') {
-    // Neutral ToneMapping avoids ACESFilmic hue shifts & washed-out pastels on MMD outfits
+    // Neutral ToneMapping + crisp key/hemi contrast reduces flat emissive haze on PMX textures
     renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.00;
+    renderer.toneMappingExposure = 1.02;
     hemiLight.color.setHex(0xffffff);
-    hemiLight.groundColor.setHex(0xd4dae6);
-    hemiLight.intensity = 0.62;
+    hemiLight.groundColor.setHex(0xc8d0e0);
+    hemiLight.intensity = 0.56;
     keyLight.color.setHex(0xffffff);
-    keyLight.intensity = 0.90;
+    keyLight.intensity = 1.04;
     fillLight.color.setHex(0xf8fafc);
-    fillLight.intensity = 0.25;
-    rimLight.intensity = 0.20;
+    fillLight.intensity = 0.28;
+    rimLight.intensity = 0.28;
   } else {
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.04;
@@ -348,7 +350,7 @@ export function applyPerformanceMode(mode) {
     const maxAniso = renderer.capabilities?.getMaxAnisotropy
       ? renderer.capabilities.getMaxAnisotropy()
       : 4;
-    const cap = validMode === 'lite' ? 4 : 8;
+    const cap = validMode === 'lite' ? 4 : (validMode === 'high' ? 16 : 8);
     const targetAniso = Math.max(1, Math.min(cap, maxAniso || 4));
     activeModelGroup.traverse((child) => {
       if (!child.isMesh || !child.material) return;
@@ -433,43 +435,57 @@ export function updateFloorStage(style, primaryColor, secondaryColor) {
 function createProbeMarker(innerHex, outerHex, assignRipple) {
   const grp = new THREE.Group();
   grp.visible = false;
+  grp.renderOrder = 990;
 
-  const makeFlushMat = (color, opacity = 1) => new THREE.MeshBasicMaterial({
+  const makeFlushMat = (color, opacity = 1, depthTest = true) => new THREE.MeshBasicMaterial({
     color,
-    transparent: opacity < 1,
+    transparent: true,
     opacity,
     side: THREE.DoubleSide,
-    depthTest: true,
+    depthTest,
     depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    polygonOffset: depthTest,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
 
-  const centerDot = new THREE.Mesh(new THREE.CircleGeometry(0.0036, 20), makeFlushMat(0xffffff, 0.98));
-  centerDot.position.z = 0.0005;
-  grp.add(centerDot);
-
-  const innerRing = new THREE.Mesh(new THREE.RingGeometry(0.0052, 0.0086, 28), makeFlushMat(innerHex, 0.96));
-  innerRing.position.z = 0.0003;
-  grp.add(innerRing);
-
-  const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.0125, 0.0155, 36), makeFlushMat(outerHex, 0.9));
+  // Layer A: Surface-aligned flush outer rings (respect depth for natural 3D grounding)
+  const outerRing = new THREE.Mesh(new THREE.RingGeometry(0.0125, 0.0158, 36), makeFlushMat(outerHex, 0.92, true));
   outerRing.position.z = 0.0002;
+  outerRing.renderOrder = 990;
   grp.add(outerRing);
 
-  const ripple = new THREE.Mesh(new THREE.RingGeometry(0.016, 0.0195, 36), makeFlushMat(innerHex, 0.85));
+  const ripple = new THREE.Mesh(new THREE.RingGeometry(0.016, 0.0195, 36), makeFlushMat(innerHex, 0.85, true));
   ripple.position.z = 0.0001;
+  ripple.renderOrder = 991;
   grp.add(ripple);
 
+  // Layer B: Always-visible Anti-Sink Core & Ghost Halo (never buried under chest ornaments or layered clothes!)
+  const ghostOuterRing = new THREE.Mesh(new THREE.RingGeometry(0.0125, 0.0155, 36), makeFlushMat(outerHex, 0.36, false));
+  ghostOuterRing.position.z = 0.0003;
+  ghostOuterRing.renderOrder = 997;
+  grp.add(ghostOuterRing);
+
+  const coreRing = new THREE.Mesh(new THREE.RingGeometry(0.0050, 0.0090, 28), makeFlushMat(innerHex, 0.96, false));
+  coreRing.position.z = 0.0004;
+  coreRing.renderOrder = 998;
+  grp.add(coreRing);
+
+  const centerDot = new THREE.Mesh(new THREE.CircleGeometry(0.0038, 20), makeFlushMat(0xffffff, 1.0, false));
+  centerDot.position.z = 0.0006;
+  centerDot.renderOrder = 999;
+  grp.add(centerDot);
+
+  grp.userData.parts = { centerDot, coreRing, outerRing, ghostOuterRing, ripple };
   assignRipple(ripple);
   return grp;
 }
 
 export function setProbeMarkerColor(innerHex) {
-  if (!pinGroup || pinGroup.children.length < 4) return;
-  pinGroup.children[1].material.color.setHex(innerHex);
-  pinGroup.children[3].material.color.setHex(innerHex);
+  const parts = pinGroup?.userData?.parts;
+  if (!parts) return;
+  parts.coreRing.material.color.setHex(innerHex);
+  parts.ripple.material.color.setHex(innerHex);
   requestRender('marker-color');
 }
 
@@ -477,7 +493,15 @@ export function placeSurfaceMarker(worldPoint, worldNormal, { isHint = false } =
   const grp = isHint ? hintPinGroup : pinGroup;
   if (!grp) return;
   const n = worldNormal.clone().normalize();
-  const pos = worldPoint.clone().addScaledVector(n, 0.003);
+  const toCam = camera
+    ? camera.position.clone().sub(worldPoint).normalize()
+    : n.clone();
+  if (n.dot(toCam) < 0) n.negate();
+
+  // Offset gently along BOTH camera-facing surface normal and view-ray so pin stays crisp above ornaments/creases
+  const pos = worldPoint.clone()
+    .addScaledVector(n, 0.0035)
+    .addScaledVector(toCam, 0.0045);
   grp.position.copy(pos);
   grp.lookAt(pos.clone().add(n));
   grp.visible = true;
