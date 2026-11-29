@@ -215,7 +215,10 @@
       </button>
     </div>
 
-    <input id="atlas-search" type="search" class="atlas-search" placeholder="ค้นหา เช่น ไส้ติ่ง, หัวใจ, PMI, L4, Sciatic, ไต..." />
+    <div class="atlas-search-wrap">
+      <input id="atlas-search" type="search" class="atlas-search" placeholder="ค้นหาลึกทุกฟิลด์ เช่น ไส้ติ่ง, Sciatic, T10, L4, Sternum, PMI..." autocomplete="off" />
+      <button id="btn-atlas-search-clear" type="button" class="atlas-search-clear hidden" aria-label="ล้างคำค้นหา" title="ล้างคำค้นหา">✕</button>
+    </div>
     <div id="atlas-cats" class="atlas-cats"></div>
     <div id="atlas-list" class="atlas-list custom-scroll"></div>
     <div id="anki-export-bar" class="anki-export-bar">

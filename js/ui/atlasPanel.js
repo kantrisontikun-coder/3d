@@ -1,5 +1,5 @@
 import { state } from '../state.js';
-import { ANATOMY_ZONES, ATLAS_CATEGORIES } from '../data/anatomyZones.js';
+import { ATLAS_CATEGORIES } from '../data/anatomyZones.js';
 import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
 import {
   getActiveModelGroup,
@@ -9,6 +9,13 @@ import {
 import { setZoneBookmark } from '../storage/modelStore.js';
 import { downloadAnkiDeck } from '../storage/ankiExport.js';
 import { showInfoCard } from './infoCard.js';
+import {
+  deepSearchAnatomyZones,
+  buildHighlightedSnippet,
+  escapeHtml,
+  navigateToAnatomyZone,
+  bindTocSearchClear,
+} from '../features/tocNavigator.js';
 
 let selectedCat = 'all';
 let searchQuery = '';
@@ -16,6 +23,7 @@ let searchQuery = '';
 export function initAtlasPanel({ onClosePanels, showToast }) {
   const catWrap = document.getElementById('atlas-cats');
   const searchInput = document.getElementById('atlas-search');
+  const clearBtn = document.getElementById('btn-atlas-search-clear');
 
   const extraFilters = [
     { id: 'bookmarked', label: '★ ที่คั่นไว้' },
@@ -41,7 +49,12 @@ export function initAtlasPanel({ onClosePanels, showToast }) {
   }
 
   searchInput?.addEventListener('input', (e) => {
-    searchQuery = (e.target.value || '').trim().toLowerCase();
+    searchQuery = (e.target.value || '').trim();
+    renderAtlasList({ onClosePanels, showToast });
+  });
+
+  bindTocSearchClear(searchInput, clearBtn, () => {
+    searchQuery = '';
     renderAtlasList({ onClosePanels, showToast });
   });
 
@@ -72,37 +85,11 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
   const countEl = document.getElementById('atlas-result-count');
   if (!listEl) return;
 
-  const scoredEntries = [];
-  for (const [zoneId, z] of Object.entries(ANATOMY_ZONES)) {
-    const st = state.studyStats.get(zoneId);
-    const isBookmarked = state.bookmarks.has(zoneId);
-
-    if (selectedCat === 'bookmarked' && !isBookmarked) continue;
-    else if (selectedCat === 'weak' && !(st && st.wrongCount > 0)) continue;
-    else if (selectedCat !== 'all' && selectedCat !== 'bookmarked' && selectedCat !== 'weak' && z.cat !== selectedCat) continue;
-
-    if (!searchQuery) {
-      scoredEntries.push({ zoneId, z, score: 1, wrong: st?.wrongCount || 0 });
-      continue;
-    }
-    const th = z.th.toLowerCase();
-    const en = z.en.toLowerCase();
-    const lv = z.level.toLowerCase();
-    const body = `${z.bones} ${z.muscles} ${z.organs}`.toLowerCase();
-    const pr = z.pearl.toLowerCase();
-    let score = 0;
-    if (th.includes(searchQuery) || en.includes(searchQuery)) score = 4;
-    else if (lv.includes(searchQuery)) score = 3;
-    else if (body.includes(searchQuery)) score = 2;
-    else if (pr.includes(searchQuery)) score = 1;
-    if (score > 0) scoredEntries.push({ zoneId, z, score, wrong: st?.wrongCount || 0 });
-  }
-
-  if (selectedCat === 'weak') {
-    scoredEntries.sort((a, b) => b.wrong - a.wrong || b.score - a.score);
-  } else {
-    scoredEntries.sort((a, b) => b.score - a.score);
-  }
+  const scoredEntries = deepSearchAnatomyZones(searchQuery, {
+    category: selectedCat,
+    bookmarks: state.bookmarks,
+    studyStats: state.studyStats,
+  });
 
   if (countEl) countEl.textContent = `${scoredEntries.length} โซน`;
   listEl.innerHTML = '';
@@ -117,7 +104,7 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
     return;
   }
 
-  scoredEntries.forEach(({ zoneId, z, wrong }) => {
+  scoredEntries.forEach(({ zoneId, z, wrong, matchFieldLabel, snippetHtml, tokens }) => {
     const row = document.createElement('div');
     row.className = 'atlas-item-wrap';
 
@@ -125,29 +112,30 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
     item.type = 'button';
     item.className = 'atlas-item';
     const weakBadge = wrong > 0 ? `<span class="atlas-weak-badge">ผิด ${wrong}</span>` : '';
+    const thHtml = tokens?.length ? buildHighlightedSnippet(z.th, tokens, 140) : escapeHtml(z.th);
+    const enHtml = tokens?.length ? buildHighlightedSnippet(z.en, tokens, 140) : escapeHtml(z.en);
+    const snippetBlock = matchFieldLabel && snippetHtml
+      ? `<div class="atlas-item-snippet"><span class="atlas-snippet-field">${escapeHtml(matchFieldLabel)}</span>${snippetHtml}</div>`
+      : '';
+
     item.innerHTML = `
       <div class="atlas-item-top">
-        <span class="atlas-item-th">${z.th}</span>
-        <span class="atlas-item-level">${weakBadge}${z.level}</span>
+        <span class="atlas-item-th">${thHtml}</span>
+        <span class="atlas-item-level">${weakBadge}${escapeHtml(z.level)}</span>
       </div>
-      <div class="atlas-item-en">${z.en}</div>
+      <div class="atlas-item-en">${enHtml}</div>
+      ${snippetBlock}
     `;
     item.addEventListener('click', () => {
-      if (!getActiveModelGroup()) {
-        if (showToast) showToast('กรุณาโหลดโมเดลหรือกดใช้หุ่นตัวอย่างก่อน');
-        return;
-      }
-      const resolved = resolveZone3DPoint(zoneId);
-      if (!resolved) return;
-
-      if (onClosePanels) onClosePanels();
-      placeSurfaceMarker(resolved.point, resolved.normal);
-      smoothCameraTo(resolved.cameraPos, resolved.cameraTarget, 450);
-      showInfoCard(zoneId, {
-        zone: zoneId,
-        orientText: resolved.orientText,
-        sideLabel: resolved.sideLabel,
-      }, 'จากสารบัญ 55 โซน');
+      navigateToAnatomyZone(zoneId, {
+        getActiveModelGroup,
+        resolveZone3DPoint,
+        placeSurfaceMarker,
+        smoothCameraTo,
+        showInfoCard,
+        onClosePanels,
+        showToast,
+      });
     });
 
     const starBtn = document.createElement('button');
