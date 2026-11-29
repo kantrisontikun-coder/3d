@@ -6,6 +6,8 @@ import {
   getStorageEstimate,
   deleteSavedModel,
   getAllCalibratedModelNames,
+  getLegacyPmxCacheSummary,
+  clearLegacyPmxCache,
 } from '../storage/modelStore.js';
 import {
   guideGroup,
@@ -15,20 +17,11 @@ import {
   requestRender,
 } from '../engine/sceneManager.js';
 import {
-  highlightOrgansForZone,
-  highlightOrganById,
-  clearOrganHighlights,
-} from '../engine/internalOrgans.js';
-import {
   applyClothesXray,
   loadCharacterFile,
   loadSavedRecord,
   loadDemoMannequin,
 } from '../engine/modelLoader.js';
-import {
-  exportCurrentModelToGLB,
-  isCurrentModelPMX,
-} from '../engine/glbExporter.js';
 import {
   computeBaseAnchors,
   applyOffsetsAndRebuild,
@@ -51,9 +44,8 @@ import { showInfoCard, hideInfoCard, initInfoCard, setBookmarkChangedHandler } f
 import { initQuizUI, handleQuizAttempt, setQuizActive, setQuizStatsUpdatedHandler } from './quizController.js';
 import { initAtlasPanel, renderAtlasList } from './atlasPanel.js';
 import { initLayerInspector, refreshLayerInspector } from './layerInspector.js';
-import { initOnlineCatalogUI, loadActiveTabCatalog, refreshOnlineCatalogBadges } from './onlineCatalogUI.js';
 
-const DRAWER_IDS = ['saved-models-panel', 'online-catalog-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
+const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
 let toastTimer = null;
 
@@ -78,10 +70,6 @@ export function closeAllDrawers(exceptId = null) {
     'active-tool',
     exceptId === 'atlas-panel' && !document.getElementById('atlas-panel')?.classList.contains('hidden')
   );
-  document.getElementById('btn-online-catalog')?.classList.toggle(
-    'active-tool',
-    exceptId === 'online-catalog-panel' && !document.getElementById('online-catalog-panel')?.classList.contains('hidden')
-  );
 }
 
 function toggleDrawer(id) {
@@ -95,12 +83,6 @@ function toggleDrawer(id) {
     document.getElementById('btn-atlas')?.classList.toggle('active-tool', willOpen);
     if (willOpen) {
       setTimeout(() => document.getElementById('atlas-search')?.focus(), 60);
-    }
-  }
-  if (id === 'online-catalog-panel') {
-    document.getElementById('btn-online-catalog')?.classList.toggle('active-tool', willOpen);
-    if (willOpen) {
-      loadActiveTabCatalog({ forceRefresh: false });
     }
   }
   if (id === 'offset-panel' && willOpen) {
@@ -272,31 +254,34 @@ export function syncCalibrationSlidersUI() {
   updatePresetButtons();
 }
 
-export function syncExportGlbButton() {
-  const box = document.getElementById('export-glb-box');
-  if (!box) return;
-  const show = isCurrentModelPMX();
-  box.classList.toggle('hidden', !show);
-  const targetSize = String(state.exportMaxTextureSize === 2048 ? 2048 : 1024);
-  box.querySelectorAll('[data-export-size]').forEach((b) => {
-    b.classList.toggle('is-active', b.dataset.exportSize === targetSize);
-  });
-}
-
 export async function refreshSavedModelsUI() {
-  syncExportGlbButton();
   const panelList = document.getElementById('saved-models-list');
   const countEl = document.getElementById('saved-models-count');
   const usageEl = document.getElementById('storage-usage-text');
   if (!panelList || !countEl) return [];
 
-  const [list, calibratedSet, storageEst] = await Promise.all([
+  const [list, calibratedSet, storageEst, legacyPmx] = await Promise.all([
     getAllSavedModelsMeta(),
     getAllCalibratedModelNames(),
     getStorageEstimate(),
+    getLegacyPmxCacheSummary(),
   ]);
 
   countEl.textContent = String(list.length);
+
+  // Show "ล้างแคช PMX เก่า" only when old PMX offline bundles remain in IndexedDB
+  const purgeBox = document.getElementById('pmx-cache-purge-box');
+  const purgeSummary = document.getElementById('pmx-cache-summary');
+  if (purgeBox) {
+    const hasLegacy = legacyPmx.count > 0;
+    purgeBox.classList.toggle('hidden', !hasLegacy);
+    if (hasLegacy && purgeSummary) {
+      const mbStr = legacyPmx.totalBytes > 0
+        ? ` (~${(legacyPmx.totalBytes / (1024 * 1024)).toFixed(1)} MB)`
+        : '';
+      purgeSummary.textContent = `พบแคช PMX เก่าค้างอยู่ ${legacyPmx.count} รายการ${mbStr} — ลบคืนพื้นที่ได้โดยไม่กระทบไฟล์ .glb`;
+    }
+  }
 
   if (usageEl) {
     const modelMb = list.reduce((acc, item) => acc + (item.size || 0), 0) / (1024 * 1024);
@@ -305,23 +290,22 @@ export async function refreshSavedModelsUI() {
       const quotaMb = storageEst.quotaBytes / (1024 * 1024);
       const quotaStr = quotaMb >= 1024 ? `${(quotaMb / 1024).toFixed(1)} GB` : `${quotaMb.toFixed(0)} MB`;
       const pct = Math.min(100, Math.round((storageEst.usedBytes / storageEst.quotaBytes) * 100));
-      usageEl.textContent = `โมเดล ${modelMb.toFixed(1)} MB • แคช ${usedMb.toFixed(1)} MB / ${quotaStr} (${pct}%)`;
+      usageEl.textContent = `โมเดล .glb ${modelMb.toFixed(1)} MB • แคช ${usedMb.toFixed(1)} MB / ${quotaStr} (${pct}%)`;
     } else {
-      usageEl.textContent = `พื้นที่โมเดลในเครื่อง: ${modelMb.toFixed(1)} MB`;
+      usageEl.textContent = `พื้นที่โมเดล .glb ในเครื่อง: ${modelMb.toFixed(1)} MB`;
     }
   }
 
   panelList.innerHTML = '';
 
   if (list.length === 0) {
-    panelList.innerHTML = '<div class="empty-note">ยังไม่มีโมเดลที่บันทึกไว้ในเครื่อง</div>';
+    panelList.innerHTML = '<div class="empty-note">ยังไม่มีไฟล์ .glb ที่บันทึกไว้ในเครื่อง</div>';
     return list;
   }
 
   list.forEach((rec) => {
     const row = document.createElement('div');
     row.className = 'saved-model-row';
-    const isBundle = rec.format === 'pmx-bundle';
     const displayTitle = (rec.displayName || rec.name || '').replace(/\.(glb|gltf)$/i, '');
     const matchKey = rec.calibKey || rec.name;
     if (
@@ -338,9 +322,6 @@ export async function refreshSavedModelsUI() {
     const sizeMb = ((rec.size || 0) / (1024 * 1024)).toFixed(1);
     const isCalibrated = calibratedSet.has(matchKey) || calibratedSet.has(rec.name);
     const calTag = isCalibrated ? ' • Calibrated ✓' : '';
-    const texNote = isBundle && rec.textureCount ? ` • ${rec.textureCount} พื้นผิว` : '';
-    const badgeClass = isBundle ? 'is-pmx' : 'is-glb';
-    const badgeText = isBundle ? 'PMX ออฟไลน์' : 'GLB';
 
     const titleWrap = document.createElement('span');
     titleWrap.className = 'saved-model-title-row';
@@ -348,13 +329,13 @@ export async function refreshSavedModelsUI() {
     nameEl.className = 'saved-model-name';
     nameEl.textContent = displayTitle;
     const fmtEl = document.createElement('span');
-    fmtEl.className = `saved-format-badge ${badgeClass}`;
-    fmtEl.textContent = badgeText;
+    fmtEl.className = 'saved-format-badge is-glb';
+    fmtEl.textContent = 'GLB';
     titleWrap.append(nameEl, fmtEl);
 
     const metaEl = document.createElement('span');
     metaEl.className = 'saved-model-meta';
-    metaEl.textContent = `${sizeMb} MB${texNote}${calTag}`;
+    metaEl.textContent = `${sizeMb} MB${calTag}`;
 
     btn.append(titleWrap, metaEl);
 
@@ -367,7 +348,6 @@ export async function refreshSavedModelsUI() {
           refreshLayerInspector();
           refreshSavedModelsUI();
           refreshActiveOverlays();
-          refreshOnlineCatalogBadges();
         },
       });
     });
@@ -379,9 +359,8 @@ export async function refreshSavedModelsUI() {
     del.title = 'ลบโมเดลนี้';
     del.addEventListener('click', async (e) => {
       e.stopPropagation();
-      await deleteSavedModel(rec.name, { isBundle });
+      await deleteSavedModel(rec.name);
       await refreshSavedModelsUI();
-      await refreshOnlineCatalogBadges();
       showToast(`ลบ ${displayTitle} ออกจากหน่วยความจำแล้ว`);
     });
 
@@ -567,13 +546,6 @@ export function handleInspectionResult(result, depthBadge) {
     return;
   }
   hideOverlayInfoCard();
-  if (state.showInternalOrgans) {
-    if (result.organId) {
-      highlightOrganById(result.organId);
-    } else {
-      highlightOrgansForZone(result.zone);
-    }
-  }
   showInfoCard(result.zone, result, depthBadge);
 }
 
@@ -586,7 +558,6 @@ export function bindUI() {
     refreshLayerInspector();
     refreshSavedModelsUI();
     refreshActiveOverlays();
-    refreshOnlineCatalogBadges();
   };
 
   document.getElementById('btn-upload')?.addEventListener('click', openPicker);
@@ -602,14 +573,6 @@ export function bindUI() {
   };
   document.getElementById('btn-welcome-demo')?.addEventListener('click', runDemo);
   document.getElementById('btn-saved-demo')?.addEventListener('click', runDemo);
-
-  document.getElementById('btn-welcome-online')?.addEventListener('click', () => {
-    document.getElementById('welcome-overlay')?.classList.add('hidden');
-    const panel = document.getElementById('online-catalog-panel');
-    if (panel?.classList.contains('hidden')) {
-      toggleDrawer('online-catalog-panel');
-    }
-  });
 
   fileInput?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
@@ -631,74 +594,14 @@ export function bindUI() {
     e.target.value = '';
   });
 
-  // Top Bar: X-Ray Toolbar & Quick Toggle (never force-enables 3D internal organs!)
+  // Top Bar: Clothes-Only X-Ray Toggle (never touches Body Skin, Face, Eyes, or Mouth)
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
     if (state.allMeshes.length === 0) return;
-
-    if (state.xrayMode === 'off' && !state.xraySubbarOpen) {
-      state.xraySubbarOpen = true;
-      state.xrayMode = 'clothes';
-      applyClothesXray();
-      showToast('เปิดโหมดโปร่งชุดแล้ว (เลือกโปร่งทั้งตัวหรืออวัยวะ 3D ได้จากแถบด้านบน)');
-    } else if (state.xrayMode !== 'off') {
-      state.xrayMode = 'off';
-      state.xraySubbarOpen = state.showInternalOrgans;
-      applyClothesXray();
-      showToast('ปิดโหมดความโปร่งแสงแล้ว');
-    } else {
-      state.xraySubbarOpen = !state.xraySubbarOpen;
-      applyClothesXray();
-    }
-  });
-
-  // Mode A: Clothes Only (outer clothes/accessories only; skin/face/eyes/mouth remain 100% opaque)
-  document.getElementById('btn-xray-mode-clothes')?.addEventListener('click', () => {
-    if (state.allMeshes.length === 0) return;
-    state.xraySubbarOpen = true;
-    state.xrayMode = state.xrayMode === 'clothes' ? 'off' : 'clothes';
+    state.xrayClothes = !state.xrayClothes;
     applyClothesXray();
-    showToast(state.xrayMode === 'clothes'
-      ? 'โปร่งชุด: โปร่งเฉพาะเสื้อผ้า/เครื่องประดับ (ผิวและหน้าทึบปกติ)'
+    showToast(state.xrayClothes
+      ? 'เปิดโหมดโปร่งชุดแล้ว (โปร่งเฉพาะเสื้อผ้า/เครื่องประดับ ผิวตัวและหน้าทึบปกติ)'
       : 'ปิดโหมดโปร่งชุดแล้ว');
-  });
-
-  // Mode B: Body X-Ray (clothes + torso skin translucent; face/eyes/mouth protected opaque)
-  document.getElementById('btn-xray-mode-body')?.addEventListener('click', () => {
-    if (state.allMeshes.length === 0) return;
-    state.xraySubbarOpen = true;
-    state.xrayMode = state.xrayMode === 'body' ? 'off' : 'body';
-    applyClothesXray();
-    showToast(state.xrayMode === 'body'
-      ? 'โปร่งทั้งตัว: โปร่งชุดและผิวลำตัว (ใบหน้า/ตา/ปากยังทึบปกติ)'
-      : 'ปิดโหมดโปร่งทั้งตัวแล้ว');
-  });
-
-  // Independent 3D Internal Organs Switch (Subbar + Layers tab)
-  const toggleInternalOrgans = () => {
-    if (state.allMeshes.length === 0) return;
-    state.showInternalOrgans = !state.showInternalOrgans;
-    if (state.showInternalOrgans) {
-      state.xraySubbarOpen = true;
-    } else {
-      state.directOrganPick = false;
-      clearOrganHighlights();
-    }
-    applyClothesXray();
-    showToast(state.showInternalOrgans
-      ? 'เปิดอวัยวะภายใน 3 มิติแล้ว (กด "โปร่งทั้งตัว" เพื่อดูชัดขึ้น)'
-      : 'ปิดอวัยวะภายใน 3 มิติแล้ว');
-  };
-
-  document.getElementById('btn-toggle-organs')?.addEventListener('click', toggleInternalOrgans);
-  document.getElementById('btn-layers-toggle-organs')?.addEventListener('click', toggleInternalOrgans);
-
-  document.getElementById('btn-toggle-organ-pick')?.addEventListener('click', () => {
-    if (!state.showInternalOrgans) return;
-    state.directOrganPick = !state.directOrganPick;
-    applyClothesXray();
-    showToast(state.directOrganPick
-      ? 'โหมดจิ้มอวัยวะ 3D โดยตรง: เปิด'
-      : 'โหมดจิ้มผิวภายนอกตามโซนปกติ');
   });
 
   // Top Bar: 3D Clinical Overlays Menu
@@ -776,7 +679,6 @@ export function bindUI() {
   });
 
   document.getElementById('btn-close-card')?.addEventListener('click', () => {
-    clearOrganHighlights();
     hideInfoCard();
   });
 
@@ -790,67 +692,36 @@ export function bindUI() {
 
   // Saved Models Drawer (Offline Cache)
   document.getElementById('btn-saved-models')?.addEventListener('click', () => {
-    syncExportGlbButton();
     toggleDrawer('saved-models-panel');
   });
 
-  // Export .glb texture resolution selector (1024px mobile/iPad default vs 2048px high)
-  document.querySelectorAll('[data-export-size]').forEach((resBtn) => {
-    resBtn.addEventListener('click', () => {
-      const sz = parseInt(resBtn.dataset.exportSize, 10) === 2048 ? 2048 : 1024;
-      state.exportMaxTextureSize = sz;
-      syncExportGlbButton();
-      showToast(`ตั้งค่าความละเอียดส่งออก .glb เป็น ${sz}px แล้ว`);
-    });
-  });
-
-  // Temporary Export PMX -> .glb button inside "ในเครื่อง" drawer
-  let isExportingGlb = false;
-  document.getElementById('btn-export-glb')?.addEventListener('click', async () => {
-    if (isExportingGlb || !isCurrentModelPMX()) return;
-    const btn = document.getElementById('btn-export-glb');
-    const labelEl = document.getElementById('btn-export-glb-label');
-    isExportingGlb = true;
-    if (btn) btn.disabled = true;
-    if (labelEl) labelEl.textContent = `กำลังแปลง .glb (${state.exportMaxTextureSize}px)...`;
-    showToast(`กำลังแปลงโมเดลเป็น .glb (${state.exportMaxTextureSize}px) กรุณารอสักครู่...`);
-
-    // Yield one frame so the button loading label paints before heavy GLTFExporter serialization
-    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 30)));
-    try {
-      await exportCurrentModelToGLB({
-        showToast,
-        maxTextureSize: state.exportMaxTextureSize,
-      });
-    } finally {
-      isExportingGlb = false;
-      if (btn) btn.disabled = false;
-      if (labelEl) labelEl.textContent = 'แปลง .glb';
-      syncExportGlbButton();
+  // Safe 1-Click Purge for Legacy PMX Offline Bundles (never deletes .glb models or calibrations)
+  document.getElementById('btn-purge-pmx-cache')?.addEventListener('click', async () => {
+    const summary = await getLegacyPmxCacheSummary();
+    if (!summary.hasLegacy) {
+      await refreshSavedModelsUI();
+      showToast('ไม่พบแคช PMX เก่าค้างอยู่ในเครื่อง');
+      return;
     }
-  });
+    const mb = (summary.totalBytes / (1024 * 1024)).toFixed(1);
+    const ok = window.confirm(
+      `พบแคชโมเดล PMX เก่า ${summary.count} รายการ (ประมาณ ${mb} MB)\nการล้างจะลบเฉพาะข้อมูล PMX เก่าเท่านั้น — ไฟล์ .glb และค่า Calibration เดิมจะยังคงอยู่ครบ 100%\n\nต้องการล้างพื้นที่เลยหรือไม่?`
+    );
+    if (!ok) return;
 
-  // Online Character Catalog Drawer
-  document.getElementById('btn-online-catalog')?.addEventListener('click', () => {
-    toggleDrawer('online-catalog-panel');
-  });
-  document.getElementById('btn-online-close')?.addEventListener('click', () => {
-    closeAllDrawers();
-  });
-
-  initOnlineCatalogUI({
-    showToast,
-    onAfterFinalize,
-    closeAllDrawers,
-    refreshSavedModels: refreshSavedModelsUI,
-    openOfflinePanel: () => {
-      closeAllDrawers();
-      if (!getActiveModelGroup()) {
-        runDemo();
-      }
-      toggleDrawer('saved-models-panel');
-    },
-    runDemoFallback: runDemo,
+    const btn = document.getElementById('btn-purge-pmx-cache');
+    if (btn) btn.disabled = true;
+    try {
+      const result = await clearLegacyPmxCache();
+      await refreshSavedModelsUI();
+      const freedMb = (result.freedBytes / (1024 * 1024)).toFixed(1);
+      showToast(`ล้างแคช PMX เก่าแล้ว ${result.removedCount} รายการ (~${freedMb} MB) • ไฟล์ .glb และ Calibration อยู่ครบ`);
+    } catch (err) {
+      console.error('Purge legacy PMX cache error:', err);
+      showToast('ไม่สามารถล้างแคช PMX เก่าได้ในขณะนี้');
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   // Background Studio Drawer
@@ -952,7 +823,6 @@ export function bindUI() {
     computeBaseAnchors();
     persistCurrentCalibration();
     refreshActiveOverlays();
-    refreshOnlineCatalogBadges();
     showToast('รีเซ็ตเป็นค่าอัตโนมัติแล้ว');
   });
 

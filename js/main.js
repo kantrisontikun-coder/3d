@@ -12,7 +12,6 @@ import {
 } from './engine/sceneManager.js';
 import { performSmartRaycast } from './engine/raycastEngine.js';
 import { classifyTappedPoint } from './engine/anatomyClassifier.js';
-import { updateOrganPulse, clearOrganHighlights } from './engine/internalOrgans.js';
 import {
   handleManualCalibrationTap,
   setOnCalibrationChanged,
@@ -39,7 +38,6 @@ import {
 } from './storage/modelStore.js';
 import { hideInfoCard } from './ui/infoCard.js';
 import { refreshLayerInspector } from './ui/layerInspector.js';
-import { updateConnectivityUI } from './ui/onlineCatalogUI.js';
 import {
   bindUI,
   showToast,
@@ -123,30 +121,9 @@ function onPointerUp(e) {
   const pick = performSmartRaycast(ndc);
   if (!pick) {
     if (!state.quizMode && state.manualCalibStep === 0) {
-      clearOrganHighlights();
       hideInfoCard();
       if (state.overlayMode !== 'referred') hideOverlayInfoCard();
     }
-    return;
-  }
-
-  if (pick.isOrganPick) {
-    if (state.manualCalibStep > 0) {
-      placeSurfaceMarker(pick.point, pick.normal);
-      handleManualCalibrationTap(pick.point, { showToast, setGuidesVisible });
-      return;
-    }
-    placeSurfaceMarker(pick.point, pick.normal);
-    const org = pick.organData;
-    const primaryZone = org.primaryZone;
-    const isBack = primaryZone.startsWith('back_') || primaryZone.startsWith('cva_');
-    const result = {
-      zone: primaryZone,
-      orientText: isBack ? 'ด้านหลัง' : 'ด้านหน้า',
-      sideLabel: org.id.includes('right') ? 'ซีกขวา' : org.id.includes('left') ? 'ซีกซ้าย' : 'ช่องท้อง/ทรวงอก',
-      organId: org.id,
-    };
-    handleInspectionResult(result, pick.depthBadge);
     return;
   }
 
@@ -196,10 +173,9 @@ function animate(now) {
   rafId = null;
   if (document.hidden) return;
   const { needsMoreFrames } = stepScene(now);
-  const organBusy = updateOrganPulse(now);
   updateLandmarks2D();
   updateClinicalOverlays2D();
-  if (needsMoreFrames || organBusy) {
+  if (needsMoreFrames) {
     startRenderLoop();
   }
 }
@@ -253,17 +229,6 @@ async function bootstrap() {
   };
   window.addEventListener('resize', handleUiRectResize);
   window.visualViewport?.addEventListener('resize', handleUiRectResize);
-
-  const handleNetStatusChange = () => {
-    updateConnectivityUI();
-    if (!navigator.onLine) {
-      showToast('ขณะนี้ออฟไลน์ — ยังใช้งานโมเดลในเครื่องและหุ่นตัวอย่างได้ปกติ');
-    } else {
-      showToast('กลับมาออนไลน์แล้ว — พร้อมใช้งานคลังโมเดลออนไลน์');
-    }
-  };
-  window.addEventListener('online', handleNetStatusChange);
-  window.addEventListener('offline', handleNetStatusChange);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {

@@ -1,14 +1,7 @@
 export const state = {
-  // Display & mode flags
-  xrayMode: 'off', // 'off' | 'clothes' | 'body'
-  xraySubbarOpen: false,
-  xrayClothes: false, // kept in sync with xrayMode !== 'off' for backward compatibility
+  // Display & mode flags (.glb only)
+  xrayClothes: false,
   clothesOpacity: 0.22,
-  showInternalOrgans: false, // independent 3D internal organs switch (defaults OFF)
-  xrayBodyGlass: false, // kept in sync with xrayMode === 'body'
-  bodyGlassOpacity: 0.42,
-  directOrganPick: false,
-  activeHighlightedOrganIds: [],
   overlayMode: 'none', // 'none' | 'landmarks' | 'exam' | 'referred' | 'dermatomes'
   showLandmarks: false,
   showGuides: false,
@@ -48,10 +41,8 @@ export const state = {
   // Model & skeleton state
   currentModelName: null,
   currentCalibKey: null,
-  currentModelSource: 'demo', // 'demo' | 'local' | 'indexeddb' | 'online'
-  currentModelFormat: 'demo', // 'demo' | 'glb' | 'pmx' | 'pmd'
+  currentModelSource: 'demo', // 'demo' | 'local' | 'indexeddb'
   currentModelIsDemo: false,
-  lightingProfile: 'pbr_glb', // 'pbr_glb' | 'anime_mmd'
   modelBounds: {
     minY: 0,
     maxY: 1.75,
@@ -74,13 +65,6 @@ export const state = {
   silhouetteProfile: null,
   zTorsoMid: 0,
   calibBadgeText: 'Ready',
-
-  // Online Character Catalog & Offline Save Session state
-  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
-  onlineActiveTab: 'ww',
-  onlineIncludeSkins: true,
-  onlineLoading: false,
-  activeOnlineSession: null, // { item, displayName, calibKey, format, modelBuffer, resourceBaseUrl, resolvedTextureUrls, parsedTexturePaths }
 
   // Base anchors & live calibrated planes (normalized height = 1.75m)
   baseAnchors: null,
@@ -112,33 +96,30 @@ export const state = {
   meshRoleAuto: new Map(),     // mesh.uuid -> 'inner' | 'outer'
   meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
   meshDisplayNames: new Map(), // mesh.uuid -> { nameEn, rawName }
-  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite, visible, side }
+  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite, visible, side, alphaTest }
 
-  // Multi-material slot support (e.g., PMX single-SkinnedMesh with Material[])
+  // Multi-material slot support (for GLB meshes containing Material[])
   hasMultiMaterialSlots: false,
   materialRoleAuto: new Map(),      // Material -> 'inner' | 'outer'
   materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'outer' | 'hidden'
   materialRoleEffective: new Map(), // Material -> 'inner' | 'outer' | 'hidden'
   materialSlotList: [],             // [{ index, mesh, material, name, nameEn, rawName, autoRole }]
-  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest, isHiddenMorphOverlay, matcap, envMap, emissiveHex, emissiveIntensity }
-  materialFixers: new Map(),        // Material -> { alphaMode: 'default' | 'cutout' | 'opaque', cleanHaze: boolean }
-  exportUnlit: true,                // Unlit anime export (MeshBasicMaterial -> KHR_materials_unlit)
-  exportMaxTextureSize: 1024,       // 1024 (default mobile/iPad) | 2048 (high detail)
+  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest }
 
   // Projected overlays cache
   landmarkMarkers: [],
   landmarksDirty: true,
-  examMarkers: [],
+  overlayMarkers: [],
   overlaysDirty: true,
 
-  // Background Studio & Performance preferences
+  // Dark Background Studio & Performance state
   bgTheme: 'obsidian_crimson',
   bgPattern: 'dots',
   bgPatternOpacity: 0.45,
-  bgFloorStyle: 'rings', // 'rings' | 'grid' | 'minimal'
+  bgFloorStyle: 'rings',
   bgSyncLights: true,
-  bgCustomImageDataUrl: null,
-  bgCustomImageName: null,
+  bgCustomDataUrl: null,
+  bgCustomName: '',
   bgCustomDim: 0.65,
   bgCustomBlur: 4,
   perfMode: 'auto', // 'lite' | 'auto' | 'high'

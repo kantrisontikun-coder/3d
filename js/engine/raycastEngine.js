@@ -1,51 +1,54 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
-import { INTERNAL_ORGANS_DATA } from '../data/internalOrgansData.js';
 import { camera } from './sceneManager.js';
-import { getOrganRaycastMeshes } from './internalOrgans.js';
 
 const raycaster = new THREE.Raycaster();
 
 function getWorldTriangleVertices(obj, face, vA, vB, vC) {
+  const posAttr = obj.geometry?.attributes?.position;
+  if (!posAttr) return false;
+
   if (obj.isSkinnedMesh && typeof obj.getVertexPosition === 'function') {
     obj.getVertexPosition(face.a, vA);
     obj.getVertexPosition(face.b, vB);
     obj.getVertexPosition(face.c, vC);
   } else {
-    const pos = obj.geometry.attributes.position;
-    vA.fromBufferAttribute(pos, face.a);
-    vB.fromBufferAttribute(pos, face.b);
-    vC.fromBufferAttribute(pos, face.c);
+    vA.fromBufferAttribute(posAttr, face.a);
+    vB.fromBufferAttribute(posAttr, face.b);
+    vC.fromBufferAttribute(posAttr, face.c);
   }
+
   vA.applyMatrix4(obj.matrixWorld);
   vB.applyMatrix4(obj.matrixWorld);
   vC.applyMatrix4(obj.matrixWorld);
+  return true;
 }
 
 /**
- * Computes raw outward triangle normal accounting for negative-determinant (mirrored) matrices.
+ * Computes raw outward triangle normal in world space from actual posed/skinned triangle vertices,
+ * compensating for negative-determinant mirrored transforms so front/back sign stays accurate.
  */
 function computeRawOutwardNormal(hit) {
-  const obj = hit.object;
-  const face = hit.face;
-  if (face && obj.geometry?.attributes?.position) {
-    const vA = new THREE.Vector3();
-    const vB = new THREE.Vector3();
-    const vC = new THREE.Vector3();
-    getWorldTriangleVertices(obj, face, vA, vB, vC);
+  const obj = hit?.object;
+  const face = hit?.face;
+  if (!obj || !face) return null;
 
-    const n = vB.sub(vA).cross(vC.sub(vA));
-    if (n.lengthSq() > 1e-12) {
-      if (obj.matrixWorld.determinant() < 0) n.negate();
-      return n.normalize();
-    }
+  const vA = new THREE.Vector3();
+  const vB = new THREE.Vector3();
+  const vC = new THREE.Vector3();
+  if (!getWorldTriangleVertices(obj, face, vA, vB, vC)) return null;
+
+  const ab = vB.clone().sub(vA);
+  const ac = vC.clone().sub(vA);
+  const n = new THREE.Vector3().crossVectors(ab, ac);
+  if (n.lengthSq() < 1e-12) return null;
+  n.normalize();
+
+  // Negative-determinant mirror flips triangle winding order -> restore outward orientation
+  if (obj.matrixWorld.determinant() < 0) {
+    n.negate();
   }
-  if (face?.normal) {
-    const n = face.normal.clone().transformDirection(obj.matrixWorld);
-    if (obj.matrixWorld.determinant() < 0) n.negate();
-    if (n.lengthSq() > 1e-12) return n.normalize();
-  }
-  return null;
+  return n;
 }
 
 export function computeTrueSkinnedNormal(hit, cameraPos) {
@@ -188,8 +191,8 @@ function makePickResult(hit, depthBadge) {
 }
 
 /**
- * Shared multi-material visibility filter: skips meshes with `visible === false` AND
- * multi-material face groups whose slot material is hidden or a zero-alpha morph overlay.
+ * Shared visibility filter: skips meshes with `visible === false` AND
+ * multi-material face groups whose slot material is hidden.
  */
 export function intersectVisibleSurfaces(rc, meshes) {
   if (!rc || !Array.isArray(meshes) || meshes.length === 0) return [];
@@ -198,38 +201,8 @@ export function intersectVisibleSurfaces(rc, meshes) {
   const rawHits = rc.intersectObjects(visibleMeshes, false);
   return rawHits.filter((h) => {
     const m = getHitMaterial(h);
-    return !m || (m.visible !== false && !m.userData?.MMD?.isHiddenMorphOverlay);
+    return !m || m.visible !== false;
   });
-}
-
-export function pickInternalOrgan(ndc) {
-  if (!state.showInternalOrgans) return null;
-  const organMeshes = getOrganRaycastMeshes();
-  if (organMeshes.length === 0) return null;
-
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(organMeshes, false);
-  if (hits.length === 0) return null;
-
-  const hit = hits[0];
-  const organId = hit.object?.userData?.organId;
-  const organData = organId ? INTERNAL_ORGANS_DATA[organId] : null;
-  if (!organData) return null;
-
-  const normal = hit.face?.normal
-    ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
-    : camera.position.clone().sub(hit.point).normalize();
-
-  return {
-    isOrganPick: true,
-    organId,
-    organData,
-    hit,
-    point: hit.point.clone(),
-    normal,
-    boneInfo: null,
-    depthBadge: `อวัยวะ 3D • ${organData.en}`,
-  };
 }
 
 /**
@@ -238,22 +211,11 @@ export function pickInternalOrgan(ndc) {
  *   even when X-Ray Clothes mode is enabled!
  * - Compensates negative-determinant mirrored transforms when verifying camera-facing outward normals.
  * - Filters hidden multi-material face groups (`material.visible === false`) ignored by Mesh.raycast().
- * - Supports direct internal organ picking whenever 3D Internal Organs are visible.
  */
 export function performSmartRaycast(ndc) {
-  if (state.showInternalOrgans && state.directOrganPick) {
-    const organPick = pickInternalOrgan(ndc);
-    if (organPick) return organPick;
-  }
-
   raycaster.setFromCamera(ndc, camera);
   const allHits = intersectVisibleSurfaces(raycaster, state.allMeshes);
-  if (allHits.length === 0) {
-    if (state.showInternalOrgans) {
-      return pickInternalOrgan(ndc);
-    }
-    return null;
-  }
+  if (allHits.length === 0) return null;
 
   const frontHit = allHits[0];
   const dFront = frontHit.distance;
@@ -264,7 +226,7 @@ export function performSmartRaycast(ndc) {
   }
 
   // Probe inner skin behind frontmost clothing within strict ceiling (6.0cm in X-Ray, 5.5cm normal)
-  const maxDepthDelta = state.xrayMode !== 'off' ? 0.060 : 0.055;
+  const maxDepthDelta = state.xrayClothes ? 0.060 : 0.055;
   if (hasAnyInnerTarget()) {
     for (let i = 1; i < allHits.length; i++) {
       const cand = allHits[i];

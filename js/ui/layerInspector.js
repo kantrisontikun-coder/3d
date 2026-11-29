@@ -5,31 +5,6 @@ import {
   recomputeMeshBuckets,
 } from '../engine/modelLoader.js';
 
-const ALPHA_CYCLE = ['default', 'cutout', 'opaque'];
-const ALPHA_LABELS = {
-  default: 'Alpha: เดิม',
-  cutout: 'Alpha: ตัดขอบคม',
-  opaque: 'Alpha: ทึบสนิท',
-};
-
-function getMaterialFixer(mat) {
-  let fx = state.materialFixers.get(mat);
-  if (!fx) {
-    fx = { alphaMode: 'default', cleanHaze: false };
-    state.materialFixers.set(mat, fx);
-  }
-  return fx;
-}
-
-export function syncUnlitExportUI() {
-  const pill = document.getElementById('unlit-export-indicator');
-  if (pill) {
-    const on = Boolean(state.exportUnlit);
-    pill.textContent = on ? 'เปิด' : 'ปิด';
-    pill.classList.toggle('is-on', on);
-  }
-}
-
 export function initLayerInspector({ showToast }) {
   const opacitySlider = document.getElementById('clothes-opacity-slider');
   const opacityVal = document.getElementById('clothes-opacity-val');
@@ -42,39 +17,12 @@ export function initLayerInspector({ showToast }) {
       state.clothesOpacity = parseInt(e.target.value, 10) / 100;
       opacityVal.textContent = `${e.target.value}%`;
       const hasOuterTargets = state.outerMeshes.length > 0 || state.materialSlotList.length > 0;
-      if (state.xrayMode === 'off' && hasOuterTargets) {
-        state.xrayMode = 'clothes';
-        state.xraySubbarOpen = true;
+      if (!state.xrayClothes && hasOuterTargets) {
+        state.xrayClothes = true;
       }
       applyClothesXray();
     });
   }
-
-  const glassSlider = document.getElementById('body-glass-slider');
-  const glassVal = document.getElementById('body-glass-val');
-  if (glassSlider && glassVal) {
-    const pct = Math.round((state.bodyGlassOpacity ?? 0.42) * 100);
-    glassSlider.value = String(pct);
-    glassVal.textContent = `${pct}%`;
-
-    glassSlider.addEventListener('input', (e) => {
-      state.bodyGlassOpacity = parseInt(e.target.value, 10) / 100;
-      glassVal.textContent = `${e.target.value}%`;
-      if (state.xrayMode !== 'body') {
-        state.xrayMode = 'body';
-        state.xraySubbarOpen = true;
-      }
-      applyClothesXray();
-    });
-  }
-
-  document.getElementById('btn-toggle-unlit-export')?.addEventListener('click', () => {
-    state.exportUnlit = !state.exportUnlit;
-    syncUnlitExportUI();
-    showToast(state.exportUnlit
-      ? 'เปิด Unlit Export: ส่งออก .glb สีสดคมชัดแบบอนิเมะ (KHR_materials_unlit)'
-      : 'ปิด Unlit Export: ส่งออก .glb เป็นวัสดุ PBR มาตรฐาน');
-  });
 
   document.getElementById('btn-layer-reset')?.addEventListener('click', () => {
     for (const mesh of state.allMeshes) {
@@ -83,13 +31,10 @@ export function initLayerInspector({ showToast }) {
     for (const mat of state.materialOverrides.keys()) {
       state.materialOverrides.set(mat, 'auto');
     }
-    state.materialFixers.clear();
     recomputeMeshBuckets();
     refreshLayerInspector();
-    showToast('รีเซ็ตเลเยอร์และการแก้บั๊กวัสดุทั้งหมดเป็นค่าอัตโนมัติแล้ว');
+    showToast('รีเซ็ตการจัดเลเยอร์เป็นค่าอัตโนมัติแล้ว');
   });
-
-  syncUnlitExportUI();
 }
 
 function buildRoleSelect(autoRole, currentVal, onChange) {
@@ -138,87 +83,21 @@ function makeLayerNameNode(nameEn, rawName) {
   return wrap;
 }
 
-/**
- * Builds the compact per-material Pre-Export Fixer toolbar:
- * (a) ซ่อนถาวร (Hide), (b) โหมด Alpha (เดิม / ตัดขอบคม / ทึบสนิท), (c) ล้างเอฟเฟกต์ขุ่น
- */
-function buildFixerRow({
-  material,
-  isHidden,
-  onToggleHide,
-  onFixerChanged,
-}) {
-  const fixerBar = document.createElement('div');
-  fixerBar.className = 'layer-fixer-row';
-
-  const fx = material ? (state.materialFixers.get(material) || { alphaMode: 'default', cleanHaze: false }) : { alphaMode: 'default', cleanHaze: false };
-
-  // (a) Hide Toggle
+function buildHideButton(isHidden, onToggle) {
   const hideBtn = document.createElement('button');
   hideBtn.type = 'button';
   hideBtn.className = 'fixer-chip is-hide';
   hideBtn.textContent = isHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
-  hideBtn.title = 'ซ่อนชิ้นส่วนนี้และตัดออกจากไฟล์ .glb ตอนส่งออก';
+  hideBtn.title = 'ซ่อนพร็อพหรือชิ้นส่วนนี้ชั่วคราว/ถาวรบนโมเดล .glb';
   hideBtn.classList.toggle('is-active', isHidden);
-  hideBtn.addEventListener('click', () => {
-    onToggleHide();
-  });
-
-  // (b) Alpha Mode 3-state cycle: default -> cutout (alphaTest 0.5) -> opaque (alphaTest 0)
-  const alphaBtn = document.createElement('button');
-  alphaBtn.type = 'button';
-  alphaBtn.className = 'fixer-chip is-alpha';
-  const updateAlphaBtn = (mode) => {
-    alphaBtn.textContent = ALPHA_LABELS[mode] || ALPHA_LABELS.default;
-    alphaBtn.classList.toggle('is-active', mode !== 'default');
-  };
-  updateAlphaBtn(fx.alphaMode || 'default');
-  alphaBtn.title = 'สลับโหมด Alpha: ค่าเดิม / ตัดขอบคม (Cutout 0.5) / ทึบสนิท (Opaque)';
-  alphaBtn.addEventListener('click', () => {
-    if (!material) return;
-    const cur = getMaterialFixer(material);
-    const nextIdx = (ALPHA_CYCLE.indexOf(cur.alphaMode || 'default') + 1) % ALPHA_CYCLE.length;
-    cur.alphaMode = ALPHA_CYCLE[nextIdx];
-    updateAlphaBtn(cur.alphaMode);
-    onFixerChanged();
-  });
-
-  // (c) Clean Haze (strip matcap / sphere / envMap / emissive)
-  const cleanBtn = document.createElement('button');
-  cleanBtn.type = 'button';
-  cleanBtn.className = 'fixer-chip is-clean';
-  const updateCleanBtn = (active) => {
-    cleanBtn.textContent = active ? 'ล้างขุ่น ✓' : 'ล้างขุ่น';
-    cleanBtn.classList.toggle('is-active', Boolean(active));
-  };
-  updateCleanBtn(fx.cleanHaze);
-  cleanBtn.title = 'ลบ sphere/matcap/emissive ที่ทำให้พื้นผิวดูเทาหม่นหรือสีเพี้ยน';
-  cleanBtn.addEventListener('click', () => {
-    if (!material) return;
-    const cur = getMaterialFixer(material);
-    cur.cleanHaze = !cur.cleanHaze;
-    updateCleanBtn(cur.cleanHaze);
-    onFixerChanged();
-  });
-
-  fixerBar.append(hideBtn, alphaBtn, cleanBtn);
-  return { fixerBar, hideBtn };
+  hideBtn.addEventListener('click', onToggle);
+  return hideBtn;
 }
 
 export function refreshLayerInspector() {
-  syncUnlitExportUI();
-
   const container = document.getElementById('layer-mesh-list');
   if (!container) return;
   container.innerHTML = '';
-
-  const glassSlider = document.getElementById('body-glass-slider');
-  const glassVal = document.getElementById('body-glass-val');
-  if (glassSlider && glassVal) {
-    const pct = Math.round((state.bodyGlassOpacity ?? 0.42) * 100);
-    glassSlider.value = String(pct);
-    glassVal.textContent = `${pct}%`;
-  }
 
   if (state.allMeshes.length === 0) {
     container.innerHTML = '<div class="empty-note">ยังไม่ได้โหลดโมเดล</div>';
@@ -226,11 +105,6 @@ export function refreshLayerInspector() {
   }
 
   if (state.hasMultiMaterialSlots && state.materialSlotList.length > 1) {
-    const hint = document.createElement('div');
-    hint.className = 'layer-multi-hint';
-    hint.textContent = `Pre-Export Fixer • แยกตามวัสดุ PMX (${state.materialSlotList.length} ชิ้นส่วน)`;
-    container.appendChild(hint);
-
     state.materialSlotList.forEach((slot) => {
       const card = document.createElement('div');
       card.className = 'layer-card';
@@ -241,7 +115,6 @@ export function refreshLayerInspector() {
 
       const topRow = document.createElement('div');
       topRow.className = 'layer-row-top';
-
       const nameWrap = makeLayerNameNode(slot.nameEn || slot.name, slot.rawName || slot.name);
       let hideBtnRef = null;
 
@@ -256,28 +129,25 @@ export function refreshLayerInspector() {
         recomputeMeshBuckets();
       });
 
-      const { fixerBar, hideBtn } = buildFixerRow({
-        material: slot.material,
-        isHidden: isHiddenInit,
-        onToggleHide: () => {
-          const cur = state.materialOverrides.get(slot.material) || 'auto';
-          const next = cur === 'hidden' ? 'auto' : 'hidden';
-          state.materialOverrides.set(slot.material, next);
-          select.value = next;
-          const nowHidden = next === 'hidden';
-          card.classList.toggle('is-hidden-layer', nowHidden);
-          hideBtn.classList.toggle('is-active', nowHidden);
-          hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
-          recomputeMeshBuckets();
-        },
-        onFixerChanged: () => {
-          applyClothesXray();
-        },
+      const hideBtn = buildHideButton(isHiddenInit, () => {
+        const cur = state.materialOverrides.get(slot.material) || 'auto';
+        const next = cur === 'hidden' ? 'auto' : 'hidden';
+        state.materialOverrides.set(slot.material, next);
+        select.value = next;
+        const nowHidden = next === 'hidden';
+        card.classList.toggle('is-hidden-layer', nowHidden);
+        hideBtn.classList.toggle('is-active', nowHidden);
+        hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
+        recomputeMeshBuckets();
       });
       hideBtnRef = hideBtn;
 
+      const actionRow = document.createElement('div');
+      actionRow.className = 'layer-fixer-row';
+      actionRow.appendChild(hideBtn);
+
       topRow.append(nameWrap, select);
-      card.append(topRow, fixerBar);
+      card.append(topRow, actionRow);
       container.appendChild(card);
     });
     return;
@@ -300,7 +170,6 @@ export function refreshLayerInspector() {
     const topRow = document.createElement('div');
     topRow.className = 'layer-row-top';
     const nameWrap = makeLayerNameNode(disp.nameEn, disp.rawName);
-    const mat0 = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     let hideBtnRef = null;
 
     const select = buildRoleSelect(autoRole, currentOv, (val) => {
@@ -314,28 +183,25 @@ export function refreshLayerInspector() {
       recomputeMeshBuckets();
     });
 
-    const { fixerBar, hideBtn } = buildFixerRow({
-      material: mat0,
-      isHidden: isHiddenInit,
-      onToggleHide: () => {
-        const cur = state.meshOverrides.get(mesh.uuid) || 'auto';
-        const next = cur === 'hidden' ? 'auto' : 'hidden';
-        state.meshOverrides.set(mesh.uuid, next);
-        select.value = next;
-        const nowHidden = next === 'hidden';
-        card.classList.toggle('is-hidden-layer', nowHidden);
-        hideBtn.classList.toggle('is-active', nowHidden);
-        hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
-        recomputeMeshBuckets();
-      },
-      onFixerChanged: () => {
-        applyClothesXray();
-      },
+    const hideBtn = buildHideButton(isHiddenInit, () => {
+      const cur = state.meshOverrides.get(mesh.uuid) || 'auto';
+      const next = cur === 'hidden' ? 'auto' : 'hidden';
+      state.meshOverrides.set(mesh.uuid, next);
+      select.value = next;
+      const nowHidden = next === 'hidden';
+      card.classList.toggle('is-hidden-layer', nowHidden);
+      hideBtn.classList.toggle('is-active', nowHidden);
+      hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
+      recomputeMeshBuckets();
     });
     hideBtnRef = hideBtn;
 
+    const actionRow = document.createElement('div');
+    actionRow.className = 'layer-fixer-row';
+    actionRow.appendChild(hideBtn);
+
     topRow.append(nameWrap, select);
-    card.append(topRow, fixerBar);
+    card.append(topRow, actionRow);
     container.appendChild(card);
   });
 }

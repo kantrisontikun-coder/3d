@@ -43,7 +43,6 @@ export let fillLight = null;
 export let floorGroup = null;
 export let guideGroup = null;
 export let clinicalOverlayGroup = null;
-export let organsGroup = null;
 export let pinGroup = null;
 export let hintPinGroup = null;
 export let rippleRingMesh = null;
@@ -165,7 +164,7 @@ export function enhanceTextureSharpness(tex, { isToon = false, isColor = false }
     : 4;
   const cap = state.perfMode === 'lite' ? 4 : (state.perfMode === 'high' ? 16 : 8);
   tex.anisotropy = Math.max(1, Math.min(cap, maxAniso || 4));
-  // Ensure mipmaps are actually generated (critical for TGALoader DataTextures & async PMX textures!)
+  // Ensure crisp trilinear mipmaps on all .glb/.gltf textures
   tex.generateMipmaps = true;
   tex.magFilter = THREE.LinearFilter;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
@@ -198,30 +197,16 @@ export function applyLightingProfile(profile = 'pbr_glb') {
   state.lightingProfile = profile;
   if (!renderer || !hemiLight || !keyLight || !fillLight || !rimLight) return;
 
-  if (profile === 'anime_mmd') {
-    // Neutral ToneMapping + crisp key/hemi contrast reduces flat emissive haze on PMX textures
-    renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.02;
-    hemiLight.color.setHex(0xffffff);
-    hemiLight.groundColor.setHex(0xc8d0e0);
-    hemiLight.intensity = 0.56;
-    keyLight.color.setHex(0xffffff);
-    keyLight.intensity = 1.04;
-    fillLight.color.setHex(0xf8fafc);
-    fillLight.intensity = 0.28;
-    rimLight.intensity = 0.28;
-  } else {
-    renderer.toneMapping = THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.04;
-    hemiLight.color.setHex(0xfafafa);
-    hemiLight.groundColor.setHex(0x18181f);
-    hemiLight.intensity = 0.88;
-    keyLight.color.setHex(0xffffff);
-    keyLight.intensity = 1.26;
-    fillLight.color.setHex(0xe0f2fe);
-    fillLight.intensity = 0.42;
-    rimLight.intensity = 0.62;
-  }
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.04;
+  hemiLight.color.setHex(0xfafafa);
+  hemiLight.groundColor.setHex(0x18181f);
+  hemiLight.intensity = 0.88;
+  keyLight.color.setHex(0xffffff);
+  keyLight.intensity = 1.26;
+  fillLight.color.setHex(0xe0f2fe);
+  fillLight.intensity = 0.42;
+  rimLight.intensity = 0.62;
   requestRender('lighting-profile');
 }
 
@@ -307,10 +292,6 @@ export function initScene(container) {
   floorGroup = new THREE.Group();
   scene.add(floorGroup);
   updateFloorStage(state.bgFloorStyle, 0xf43f5e, 0x3f3f46);
-
-  organsGroup = new THREE.Group();
-  organsGroup.visible = false;
-  scene.add(organsGroup);
 
   pinGroup = createProbeMarker(0xf43f5e, 0xfda4af, (r) => { rippleRingMesh = r; });
   scene.add(pinGroup);

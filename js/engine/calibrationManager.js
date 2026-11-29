@@ -10,7 +10,6 @@ import {
 } from './sceneManager.js';
 import { getTorsoMetricsAtY } from './silhouetteProfiler.js';
 import { buildSurfaceLandmarks } from './landmarksOverlay.js';
-import { updateInternalOrgansTransform } from './internalOrgans.js';
 import { saveModelCalibration } from '../storage/modelStore.js';
 
 let onCalibrationChangedCb = null;
@@ -254,7 +253,6 @@ export function applyOffsetsAndRebuild() {
 
   rebuildVisualGuides();
   buildSurfaceLandmarks();
-  updateInternalOrgansTransform();
   if (onCalibrationChangedCb) onCalibrationChangedCb();
   requestRender('calib-rebuild');
 }

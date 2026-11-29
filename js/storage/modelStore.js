@@ -117,89 +117,86 @@ export async function saveModelRecord(file) {
 }
 
 /**
- * Saves a complete offline PMX/PMD bundle (model ArrayBuffer + all texture/sphere/toon Blobs)
- * and registers lightweight metadata in `models_meta` for instant listing.
+ * Detects any legacy PMX offline bundles left over in IndexedDB from earlier versions
+ * without loading heavy binary buffers into RAM.
  */
-export async function saveMmdBundle({
-  name,
-  displayName,
-  calibKey,
-  pmxBuffer,
-  textures = [],
-  size = 0,
-  sourceId = 'online',
-}) {
-  const texBytes = textures.reduce((acc, t) => acc + (t?.blob?.size || 0), 0);
-  const totalSize = size || ((pmxBuffer?.byteLength || 0) + texBytes);
-  const now = Date.now();
-  const db = await openDB();
-
-  return new Promise((resolve, reject) => {
-    try {
-      const tx = db.transaction([STORE_MMD_BUNDLES, STORE_MODELS_META], 'readwrite');
-      tx.objectStore(STORE_MMD_BUNDLES).put({
-        name,
-        displayName: displayName || name,
-        calibKey: calibKey || name,
-        format: 'pmx-bundle',
-        sourceId,
-        pmxBuffer,
-        textures,
-        textureCount: textures.length,
-        size: totalSize,
-        savedAt: now,
-        lastUsed: now,
-      });
-      tx.objectStore(STORE_MODELS_META).put({
-        name,
-        displayName: displayName || name,
-        calibKey: calibKey || name,
-        format: 'pmx-bundle',
-        sourceId,
-        textureCount: textures.length,
-        size: totalSize,
-        savedAt: now,
-        lastUsed: now,
-      });
-      tx.oncomplete = () => resolve({ totalSize, textureCount: textures.length });
-      tx.onerror = () => wrapTxError(tx.error, reject);
-      tx.onabort = () => wrapTxError(tx.error, reject);
-    } catch (err) {
-      wrapTxError(err, reject);
-    }
-  });
-}
-
-export async function getMmdBundle(name) {
-  if (!name) return null;
+export async function getLegacyPmxCacheSummary() {
   try {
     const db = await openDB();
-    return await new Promise((resolve) => {
-      const req = db.transaction(STORE_MMD_BUNDLES, 'readonly').objectStore(STORE_MMD_BUNDLES).get(name);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => resolve(null);
+    const metaList = await new Promise((resolve) => {
+      const req = db.transaction(STORE_MODELS_META, 'readonly').objectStore(STORE_MODELS_META).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
     });
-  } catch {
-    return null;
-  }
-}
 
-export async function getAllSavedOfflineCalibKeys() {
-  try {
-    const list = await getAllSavedModelsMeta();
-    const set = new Set();
-    for (const item of list) {
-      if (item?.name) set.add(item.name);
-      if (item?.calibKey) set.add(item.calibKey);
+    const pmxMetas = metaList.filter((m) => m && m.format === 'pmx-bundle');
+    let bundleStoreCount = 0;
+    if (db.objectStoreNames.contains(STORE_MMD_BUNDLES)) {
+      bundleStoreCount = await new Promise((resolve) => {
+        const req = db.transaction(STORE_MMD_BUNDLES, 'readonly').objectStore(STORE_MMD_BUNDLES).count();
+        req.onsuccess = () => resolve(req.result || 0);
+        req.onerror = () => resolve(0);
+      });
     }
-    return set;
+
+    const totalBytes = pmxMetas.reduce((acc, item) => acc + (item.size || 0), 0);
+    const count = Math.max(pmxMetas.length, bundleStoreCount);
+    return { count, totalBytes };
   } catch {
-    return new Set();
+    return { count: 0, totalBytes: 0 };
   }
 }
 
 /**
- * Lightweight metadata-only touch (never rewrites the 50MB GLB/PMX blob, and preserves format/calibKey!).
+ * Safely removes ONLY legacy PMX offline bundles & online catalog localStorage caches
+ * to reclaim ~180–200 MB while leaving ALL user .glb models and calibrations 100% intact.
+ */
+export async function clearLegacyPmxCache() {
+  const summaryBefore = await getLegacyPmxCacheSummary();
+  const db = await openDB();
+
+  await new Promise((resolve, reject) => {
+    const stores = db.objectStoreNames.contains(STORE_MMD_BUNDLES)
+      ? [STORE_MMD_BUNDLES, STORE_MODELS_META]
+      : [STORE_MODELS_META];
+    const tx = db.transaction(stores, 'readwrite');
+
+    if (db.objectStoreNames.contains(STORE_MMD_BUNDLES)) {
+      tx.objectStore(STORE_MMD_BUNDLES).clear();
+    }
+
+    const metaStore = tx.objectStore(STORE_MODELS_META);
+    const getAllReq = metaStore.getAll();
+    getAllReq.onsuccess = () => {
+      const list = getAllReq.result || [];
+      for (const item of list) {
+        if (item && item.format === 'pmx-bundle') {
+          metaStore.delete(item.name);
+        }
+      }
+    };
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  // Clean up legacy online catalog/texture caches from localStorage safely
+  try {
+    const legacyKeys = [
+      'AnatomyProbeOnlineCatalog_v1',
+      'AnatomyProbeTexDirCache_v1',
+      'AnatomyProbeCustomRepos_v1',
+    ];
+    legacyKeys.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+
+  return summaryBefore;
+}
+
+/**
+ * Lightweight metadata-only touch (never rewrites the 50MB GLB blob!).
  */
 export async function touchModelMeta(name, size = 0) {
   if (!name) return;
@@ -241,8 +238,8 @@ export async function getModelRecord(name) {
 }
 
 /**
- * Reads lightweight metadata only (`models_meta`) so opening the app never loads
- * every saved .glb/.pmx ArrayBuffer into RAM simultaneously!
+ * Reads lightweight metadata only (`models_meta`) for saved .glb/.gltf models
+ * so opening the app never loads every saved .glb ArrayBuffer into RAM simultaneously!
  * Auto-backfills `models_meta` seamlessly from legacy v1/v2 `models` via cursor.
  */
 export async function getAllSavedModelsMeta() {
@@ -254,8 +251,9 @@ export async function getAllSavedModelsMeta() {
       req.onerror = () => reject(req.error);
     });
 
-    if (metaList.length > 0) {
-      return metaList.sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
+    const glbOnly = metaList.filter((m) => m && m.format !== 'pmx-bundle');
+    if (glbOnly.length > 0) {
+      return glbOnly.sort((a, b) => (b.lastUsed || 0) - (a.lastUsed || 0));
     }
 
     // Check if legacy `models` has items to backfill one-by-one via cursor (low RAM)
@@ -295,18 +293,13 @@ export async function getAllSavedModels() {
   return getAllSavedModelsMeta();
 }
 
-export async function deleteSavedModel(name, { isBundle = false } = {}) {
+export async function deleteSavedModel(name) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
-    const stores = [STORE_MODELS, STORE_MMD_BUNDLES, STORE_MODELS_META, STORE_CALIB];
-    const tx = db.transaction(stores, 'readwrite');
+    const tx = db.transaction([STORE_MODELS, STORE_MODELS_META, STORE_CALIB], 'readwrite');
     tx.objectStore(STORE_MODELS).delete(name);
-    tx.objectStore(STORE_MMD_BUNDLES).delete(name);
     tx.objectStore(STORE_MODELS_META).delete(name);
-    // Keep shared calibration for online/offline PMX bundles so user calibration isn't lost if they free offline space
-    if (!isBundle && !String(name).startsWith('online:')) {
-      tx.objectStore(STORE_CALIB).delete(name);
-    }
+    tx.objectStore(STORE_CALIB).delete(name);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

@@ -53,7 +53,7 @@
   <div id="overlay-pins-layer" class="hidden"></div>
 
   <!-- Hidden File Inputs -->
-  <input type="file" id="glb-input" accept=".glb,.gltf,.pmx" class="hidden" />
+  <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
   <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
 
   <!-- Top Single-Row Compact Glass Action Bar -->
@@ -71,7 +71,7 @@
           <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
         </svg>
-        <span>โปร่งแสง</span>
+        <span>โปร่งชุด</span>
       </button>
 
       <button id="btn-overlays" type="button" class="top-btn">
@@ -96,22 +96,6 @@
         <span>ควิซ</span>
       </button>
     </nav>
-
-    <!-- Contextual X-Ray & Independent 3D Internal Organs Mini-Bar -->
-    <div id="xray-subbar" class="xray-subbar glass-surface hidden" role="toolbar" aria-label="โหมดความโปร่งแสงและอวัยวะภายใน 3 มิติ">
-      <button id="btn-xray-mode-clothes" type="button" class="xray-chip-btn" title="โปร่งแสงเฉพาะชุด/กระโปรง/เครื่องประดับ ผิวตัวและหน้าทึบ 100%">
-        <span>โปร่งชุด</span>
-      </button>
-      <button id="btn-xray-mode-body" type="button" class="xray-chip-btn" title="โปร่งแสงทั้งชุดและผิวลำตัว (ปกป้องใบหน้า ตา และปากให้ทึบปกติ)">
-        <span>โปร่งทั้งตัว</span>
-      </button>
-      <button id="btn-toggle-organs" type="button" class="xray-chip-btn" title="เปิด/ปิดอวัยวะภายใน 3 มิติอย่างอิสระ">
-        <span>อวัยวะ 3D</span>
-      </button>
-      <button id="btn-toggle-organ-pick" type="button" class="xray-chip-btn" disabled title="จิ้มเลือกอวัยวะภายใน 3 มิติโดยตรง (ใช้ได้เมื่อเปิดอวัยวะ 3D)">
-        <span>จิ้มอวัยวะ</span>
-      </button>
-    </div>
   </header>
 
   <!-- Floating Clinical Overlays Menu -->
@@ -252,7 +236,7 @@
     <button type="button" class="cam-btn" data-cam-view="reset" title="รีเซ็ตมุมกล้อง">รี</button>
   </aside>
 
-  <!-- Bottom-Left: Offline Saved Models (IndexedDB) + Online Character Catalog -->
+  <!-- Bottom-Left: Offline Saved Models (IndexedDB) -->
   <div class="bottom-left-wrap">
     <div id="saved-models-panel" class="drawer-panel glass-surface custom-scroll hidden">
       <div class="drawer-header">
@@ -263,20 +247,9 @@
       </div>
       <div id="saved-models-list" class="saved-models-list custom-scroll"></div>
       <div id="storage-usage-text" class="storage-meter">กำลังตรวจสอบพื้นที่แคช...</div>
-      <div id="export-glb-box" class="export-glb-box hidden">
-        <div class="export-glb-head">
-          <span class="export-glb-title">ความละเอียดภาพ (.glb)</span>
-          <div class="export-res-group" role="group" aria-label="ความละเอียดเท็กซ์เจอร์ตอนส่งออก">
-            <button type="button" class="export-res-btn is-active" data-export-size="1024">1024px</button>
-            <button type="button" class="export-res-btn" data-export-size="2048">2048px</button>
-          </div>
-        </div>
-        <button id="btn-export-glb" type="button" class="action-btn export-glb-btn" title="แปลงโมเดล PMX ที่เปิดอยู่เป็นไฟล์ .glb ดาวน์โหลดลงเครื่อง">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-          </svg>
-          <span id="btn-export-glb-label">แปลง .glb</span>
-        </button>
+      <div id="pmx-cache-purge-box" class="pmx-purge-box hidden">
+        <div id="pmx-cache-summary" class="pmx-purge-summary">พบแคช PMX เก่าค้างอยู่</div>
+        <button id="btn-purge-pmx-cache" type="button" class="action-btn pmx-purge-btn">ล้างแคช PMX เก่า</button>
       </div>
       <div class="calib-btn-grid">
         <button id="btn-saved-upload" type="button" class="action-btn is-accent">+ เพิ่มไฟล์ .glb</button>
@@ -284,83 +257,11 @@
       </div>
     </div>
 
-    <div id="online-catalog-panel" class="drawer-panel online-panel glass-surface custom-scroll hidden">
-      <div class="drawer-header">
-        <div>
-          <div class="drawer-kicker">Online Character Catalog</div>
-          <div class="drawer-title">คลังตัวละครออนไลน์</div>
-        </div>
-        <button id="btn-online-close" type="button" class="icon-close-btn" aria-label="ปิดคลังออนไลน์">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <div id="online-active-save-bar" class="online-active-save-bar hidden">
-        <div class="online-save-info">
-          <span class="online-save-kicker">โมเดลออนไลน์ปัจจุบัน</span>
-          <span id="online-active-save-name" class="online-save-name">-</span>
-        </div>
-        <button id="btn-save-current-offline" type="button" class="mini-link-btn is-accent">บันทึกใช้ออฟไลน์</button>
-      </div>
-
-      <div id="online-tabs" class="online-tabs"></div>
-
-      <div class="online-filter-row">
-        <input id="online-search" type="search" class="atlas-search" placeholder="ค้นหาชื่อตัวละคร, ธาตุ, อาวุธ..." />
-        <button id="btn-online-skins" type="button" class="online-skin-toggle is-active">สกิน: แสดง</button>
-      </div>
-
-      <div id="online-custom-box" class="online-custom-box hidden">
-        <div class="custom-repo-form">
-          <input id="custom-repo-input" type="text" class="atlas-search" placeholder="owner/repo หรือ URL GitHub" />
-          <button id="btn-add-custom-repo" type="button" class="mini-link-btn is-accent">+ สแกน</button>
-        </div>
-        <div id="custom-repo-list" class="custom-repo-list custom-scroll"></div>
-      </div>
-
-      <div id="online-status-banner" class="online-status-banner hidden"></div>
-
-      <div class="online-meta-row">
-        <span id="online-catalog-count">0 รายการ</span>
-        <button id="btn-online-refresh" type="button" class="mini-link-btn">อัปเดตแคช</button>
-      </div>
-
-      <div id="online-catalog-grid" class="online-catalog-grid custom-scroll"></div>
-    </div>
-
-    <button id="btn-quick-save-offline" type="button" class="quick-save-pill glass-surface hidden" title="บันทึกโมเดลออนไลน์นี้เก็บลงเครื่องไว้เปิดใช้ออฟไลน์">
-      <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-      </svg>
-      <span id="quick-save-offline-label">บันทึกใช้ออฟไลน์</span>
-    </button>
-
     <div class="pill-btn-row">
       <button id="btn-saved-models" type="button" class="floating-pill glass-surface" title="โมเดลที่บันทึกในเครื่อง (ออฟไลน์)">
         <span>ในเครื่อง</span>
         <span id="saved-models-count" class="pill-count">0</span>
       </button>
-      <button id="btn-online-catalog" type="button" class="floating-pill glass-surface" title="คลังโมเดลออนไลน์">
-        <span id="online-status-dot" class="status-dot is-online"></span>
-        <span>คลังออนไลน์</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- Streaming Download Progress Bar Overlay -->
-  <div id="model-progress-bar" class="model-progress-bar glass-surface hidden" role="status" aria-live="polite">
-    <div class="progress-top">
-      <span id="progress-model-name" class="progress-title">กำลังโหลดโมเดล...</span>
-      <button id="btn-progress-cancel" type="button" class="mini-link-btn">ยกเลิก</button>
-    </div>
-    <div class="progress-track">
-      <div id="progress-fill" class="progress-fill"></div>
-    </div>
-    <div class="progress-bottom">
-      <span id="progress-stage-text">กำลังเตรียมข้อมูล...</span>
-      <span id="progress-pct" class="mono-val">0%</span>
     </div>
   </div>
 
@@ -496,29 +397,14 @@
         </div>
       </div>
 
-      <!-- Tab 2: Mesh Layer Inspector & Pre-Export Fixer -->
+      <!-- Tab 2: Mesh Layer Inspector -->
       <div id="tab-layers-body" class="hidden" style="display:flex;flex-direction:column;gap:8px">
-        <button id="btn-layers-toggle-organs" type="button" class="toggle-row">
-          <span>แสดงอวัยวะภายใน 3D</span>
-          <span id="layers-organs-indicator" class="toggle-pill">ปิด</span>
-        </button>
-        <button id="btn-toggle-unlit-export" type="button" class="toggle-row" title="ส่งออก .glb เป็นวัสดุแบบ Unlit (KHR_materials_unlit) ให้สีสดคมชัดแบบอนิเมะและเบา GPU มือถือ">
-          <span>สีสดแบบอนิเมะ (Unlit Export)</span>
-          <span id="unlit-export-indicator" class="toggle-pill is-on">เปิด</span>
-        </button>
         <div>
           <div class="section-label">
             <span>ความทึบของชุด (โปร่งชุด)</span>
             <span id="clothes-opacity-val" class="mono-val">22%</span>
           </div>
           <input id="clothes-opacity-slider" type="range" min="5" max="85" step="1" value="22" class="range-input" />
-        </div>
-        <div>
-          <div class="section-label">
-            <span>ความทึบผิวลำตัว (โปร่งทั้งตัว)</span>
-            <span id="body-glass-val" class="mono-val">42%</span>
-          </div>
-          <input id="body-glass-slider" type="range" min="25" max="75" step="1" value="42" class="range-input" />
         </div>
         <div class="section-label" style="margin-bottom:0">
           <span>รายการ Mesh ในโมเดล</span>
@@ -583,7 +469,6 @@
         <div class="clinical-box">
           <div class="clinical-label is-accent">อวัยวะ หลอดเลือด และเส้นประสาทใต้จุดนี้ (Underlying Structures)</div>
           <div id="card-organs" class="clinical-text is-bold">-</div>
-          <div id="card-organs-pills" class="organ-chips-row hidden"></div>
         </div>
         <div class="pearl-box">
           <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
@@ -628,8 +513,7 @@
         สำรวจกายวิภาคพื้นผิวละเอียด <strong style="color:var(--accent-text)">55 โซน</strong> พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes ควิซเคสผู้ป่วย และ Export Anki บนโมเดล 3D ทุกตัว 60fps
       </p>
       <div class="welcome-actions">
-        <button id="btn-welcome-online" type="button" class="btn-hero-online">เลือกตัวละครออนไลน์ (WuWa / HSR / GI / ZZZ)</button>
-        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์จากเครื่อง (.glb / .gltf / .pmx)</button>
+        <button id="btn-welcome-upload" type="button" class="btn-hero">เลือกไฟล์จากเครื่อง (.glb / .gltf)</button>
         <button id="btn-welcome-demo" type="button" class="btn-hero-secondary">ลองเล่นด้วยหุ่นตัวอย่างก่อน</button>
       </div>
     </div>
