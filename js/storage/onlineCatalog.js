@@ -18,10 +18,31 @@ function readJsonStore(key, fallback) {
 }
 
 function writeJsonStore(key, value) {
+  const payload = JSON.stringify(value);
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(key, payload);
   } catch {
-    // Ignore localStorage quota failures cleanly
+    // Evict oldest catalog cache entries first if quota exceeded (never touch user studio prefs)
+    if (key === CATALOG_CACHE_KEY && value && typeof value === 'object') {
+      try {
+        const entries = Object.entries(value).sort(
+          (a, b) => (a[1]?.updatedAt || 0) - (b[1]?.updatedAt || 0)
+        );
+        const trimmed = { ...value };
+        while (entries.length > 1) {
+          const [oldestKey] = entries.shift();
+          delete trimmed[oldestKey];
+          try {
+            window.localStorage.setItem(key, JSON.stringify(trimmed));
+            return;
+          } catch {
+            // Keep evicting older entries
+          }
+        }
+      } catch {
+        // Ignore fallback failure
+      }
+    }
   }
 }
 

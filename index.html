@@ -96,6 +96,19 @@
         <span>ควิซ</span>
       </button>
     </nav>
+
+    <!-- Contextual X-Ray & Internal Organs Mini-Bar (only visible when X-Ray Clothes is ON) -->
+    <div id="xray-subbar" class="xray-subbar glass-surface hidden" role="toolbar" aria-label="ตัวเลือกโปร่งชุดและอวัยวะภายใน">
+      <button id="btn-toggle-organs" type="button" class="xray-chip-btn active-tool" title="แสดงอวัยวะภายใน 3 มิติในช่องอกและช่องท้อง">
+        <span>อวัยวะ 3D</span>
+      </button>
+      <button id="btn-toggle-body-glass" type="button" class="xray-chip-btn active-tool" title="ทำให้ผิวลำตัวโปร่งกึ่งแก้วเพื่อเห็นอวัยวะภายในชัดขึ้น">
+        <span>ผิวโปร่งกึ่งแก้ว</span>
+      </button>
+      <button id="btn-toggle-organ-pick" type="button" class="xray-chip-btn" title="สลับเป็นจิ้มเลือกอวัยวะ 3 มิติภายในโดยตรง">
+        <span>จิ้มอวัยวะตรง</span>
+      </button>
+    </div>
   </header>
 
   <!-- Floating Clinical Overlays Menu -->
@@ -382,11 +395,11 @@
       </div>
 
       <div>
-        <div class="section-label"><span>โหมดความลื่นไหล (FPS)</span></div>
+        <div class="section-label"><span>ความละเอียด &amp; ประหยัดแบต (Adaptive DPR)</span></div>
         <div class="seg-grid cols-3">
-          <button type="button" class="seg-btn" data-perf-mode="auto">อัตโนมัติ</button>
+          <button type="button" class="seg-btn" data-perf-mode="lite">ประหยัดพลังงาน</button>
+          <button type="button" class="seg-btn" data-perf-mode="auto">สมดุล</button>
           <button type="button" class="seg-btn" data-perf-mode="high">คมชัดสูง</button>
-          <button type="button" class="seg-btn" data-perf-mode="lite">ลื่นพิเศษ</button>
         </div>
       </div>
     </div>
@@ -459,6 +472,13 @@
           </div>
           <input id="clothes-opacity-slider" type="range" min="5" max="85" step="1" value="22" class="range-input" />
         </div>
+        <div>
+          <div class="section-label">
+            <span>ความทึบผิวลำตัว (X-Ray อวัยวะ)</span>
+            <span id="body-glass-val" class="mono-val">42%</span>
+          </div>
+          <input id="body-glass-slider" type="range" min="25" max="75" step="1" value="42" class="range-input" />
+        </div>
         <div class="section-label" style="margin-bottom:0">
           <span>รายการ Mesh ในโมเดล</span>
           <button id="btn-layer-reset" type="button" class="mini-link-btn">ค่าอัตโนมัติ</button>
@@ -522,6 +542,7 @@
         <div class="clinical-box">
           <div class="clinical-label is-accent">อวัยวะ หลอดเลือด และเส้นประสาทใต้จุดนี้ (Underlying Structures)</div>
           <div id="card-organs" class="clinical-text is-bold">-</div>
+          <div id="card-organs-pills" class="organ-chips-row hidden"></div>
         </div>
         <div class="pearl-box">
           <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>

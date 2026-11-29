@@ -12,7 +12,13 @@ import {
   getActiveModelGroup,
   setCameraPreset,
   applyPerformanceMode,
+  requestRender,
 } from '../engine/sceneManager.js';
+import {
+  highlightOrgansForZone,
+  highlightOrganById,
+  clearOrganHighlights,
+} from '../engine/internalOrgans.js';
 import {
   applyClothesXray,
   loadCharacterFile,
@@ -240,6 +246,7 @@ export function setGuidesVisible(visible) {
     pill.classList.toggle('is-on', visible);
   }
   legend?.classList.toggle('hidden', !visible);
+  requestRender('guides-toggle');
 }
 
 export function updatePresetButtons() {
@@ -517,6 +524,13 @@ export function handleInspectionResult(result, depthBadge) {
     return;
   }
   hideOverlayInfoCard();
+  if (state.xrayClothes && state.showInternalOrgans) {
+    if (result.organId) {
+      highlightOrganById(result.organId);
+    } else {
+      highlightOrgansForZone(result.zone);
+    }
+  }
   showInfoCard(result.zone, result, depthBadge);
 }
 
@@ -563,17 +577,50 @@ export function bindUI() {
     e.target.value = '';
   });
 
-  // Top Bar: X-Ray Clothes
+  // Top Bar: X-Ray Clothes & Internal Organs
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
+    if (state.allMeshes.length === 0) return;
     const hasOuterSlots = state.hasMultiMaterialSlots &&
       Array.from(state.materialRoleEffective.values()).includes('outer');
-    if (state.outerMeshes.length === 0 && !hasOuterSlots) {
-      showToast('โมเดลนี้ไม่พบเลเยอร์ชุดแยก — ตั้งค่าเองได้ใน "ปรับระดับ > เลเยอร์ชุด"');
-      return;
-    }
+    const hasOuterTargets = state.outerMeshes.length > 0 || hasOuterSlots;
+
     state.xrayClothes = !state.xrayClothes;
+    if (!state.xrayClothes) {
+      clearOrganHighlights();
+    }
     applyClothesXray();
-    showToast(state.xrayClothes ? 'เปิดโหมดโปร่งชุดแล้ว (จิ้มทะลุถึงผิวตัวได้)' : 'ปิดโหมดโปร่งชุดแล้ว');
+
+    if (state.xrayClothes) {
+      showToast(hasOuterTargets
+        ? 'เปิดโหมดโปร่งชุด & อวัยวะภายใน 3D แล้ว'
+        : 'เปิดโหมดโปร่งตัว & อวัยวะภายใน 3D (ตั้งค่าเลเยอร์เพิ่มได้ที่ปรับระดับ)');
+    } else {
+      showToast('ปิดโหมดโปร่งชุดแล้ว');
+    }
+  });
+
+  // Contextual X-Ray & Internal Organs Mini-Bar
+  document.getElementById('btn-toggle-organs')?.addEventListener('click', () => {
+    state.showInternalOrgans = !state.showInternalOrgans;
+    if (!state.showInternalOrgans) {
+      clearOrganHighlights();
+    }
+    applyClothesXray();
+    showToast(state.showInternalOrgans ? 'แสดงอวัยวะภายใน 3 มิติแล้ว' : 'ซ่อนอวัยวะภายใน 3 มิติแล้ว');
+  });
+
+  document.getElementById('btn-toggle-body-glass')?.addEventListener('click', () => {
+    state.xrayBodyGlass = !state.xrayBodyGlass;
+    applyClothesXray();
+    showToast(state.xrayBodyGlass ? 'เปิดผิวลำตัวโปร่งกึ่งแก้วแล้ว' : 'ปิดผิวลำตัวโปร่งกึ่งแก้วแล้ว');
+  });
+
+  document.getElementById('btn-toggle-organ-pick')?.addEventListener('click', () => {
+    state.directOrganPick = !state.directOrganPick;
+    applyClothesXray();
+    showToast(state.directOrganPick
+      ? 'โหมดจิ้มอวัยวะ 3D โดยตรง: เปิด'
+      : 'โหมดจิ้มผิวภายนอกตามโซนปกติ');
   });
 
   // Top Bar: 3D Clinical Overlays Menu
@@ -650,7 +697,10 @@ export function bindUI() {
     setQuizActive(next);
   });
 
-  document.getElementById('btn-close-card')?.addEventListener('click', hideInfoCard);
+  document.getElementById('btn-close-card')?.addEventListener('click', () => {
+    clearOrganHighlights();
+    hideInfoCard();
+  });
 
   // Quick Camera Strip
   document.querySelectorAll('[data-cam-view]').forEach((btn) => {
@@ -786,6 +836,7 @@ export function bindUI() {
     computeBaseAnchors();
     persistCurrentCalibration();
     refreshActiveOverlays();
+    refreshOnlineCatalogBadges();
     showToast('รีเซ็ตเป็นค่าอัตโนมัติแล้ว');
   });
 

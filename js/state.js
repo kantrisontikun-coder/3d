@@ -2,6 +2,11 @@ export const state = {
   // Display & mode flags
   xrayClothes: false,
   clothesOpacity: 0.22,
+  showInternalOrgans: true,
+  xrayBodyGlass: true,
+  bodyGlassOpacity: 0.42,
+  directOrganPick: false,
+  activeHighlightedOrganIds: [],
   overlayMode: 'none', // 'none' | 'landmarks' | 'exam' | 'referred' | 'dermatomes'
   showLandmarks: false,
   showGuides: false,
@@ -43,6 +48,21 @@ export const state = {
   currentCalibKey: null,
   currentModelSource: 'demo', // 'demo' | 'local' | 'indexeddb' | 'online'
   currentModelIsDemo: false,
+  lightingProfile: 'pbr_glb', // 'pbr_glb' | 'anime_mmd'
+  modelBounds: {
+    minY: 0,
+    maxY: 1.75,
+    minX: -0.35,
+    maxX: 0.35,
+    minZ: -0.20,
+    maxZ: 0.20,
+    width: 0.70,
+    height: 1.75,
+    depth: 0.40,
+    centerX: 0,
+    centerY: 0.875,
+    centerZ: 0,
+  },
   hasSkeleton: false,
   validatedBoneCount: 0,
   joints: {},
@@ -86,15 +106,16 @@ export const state = {
   allMeshes: [],
   meshRoleAuto: new Map(),     // mesh.uuid -> 'inner' | 'outer'
   meshOverrides: new Map(),    // mesh.uuid -> 'auto' | 'inner' | 'outer' | 'hidden'
-  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite }
+  meshDisplayNames: new Map(), // mesh.uuid -> { nameEn, rawName }
+  outerOrigState: new Map(),   // material -> { transparent, opacity, depthWrite, visible, side }
 
   // Multi-material slot support (e.g., PMX single-SkinnedMesh with Material[])
   hasMultiMaterialSlots: false,
   materialRoleAuto: new Map(),      // Material -> 'inner' | 'outer'
   materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'outer' | 'hidden'
   materialRoleEffective: new Map(), // Material -> 'inner' | 'outer' | 'hidden'
-  materialSlotList: [],             // [{ index, mesh, material, name, autoRole }]
-  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible }
+  materialSlotList: [],             // [{ index, mesh, material, name, nameEn, rawName, autoRole }]
+  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest, isHiddenMorphOverlay }
 
   // Projected overlays cache
   landmarkMarkers: [],
@@ -112,5 +133,6 @@ export const state = {
   bgCustomImageName: null,
   bgCustomDim: 0.65,
   bgCustomBlur: 4,
-  perfMode: 'auto', // 'auto' | 'high' | 'lite'
+  perfMode: 'auto', // 'lite' | 'auto' | 'high'
+  isCameraDragging: false,
 };

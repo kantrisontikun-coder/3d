@@ -6,13 +6,16 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { state } from '../state.js';
 import {
   scene,
-  camera,
-  controls,
   clinicalOverlayGroup,
   getActiveModelGroup,
   setActiveModelGroup,
   hideSurfaceMarkers,
   clearGroupDeep,
+  applyLightingProfile,
+  enhanceTextureSharpness,
+  computeModelVisualBounds,
+  frameCameraToModel,
+  requestRender,
 } from './sceneManager.js';
 import {
   normalizeModelToStandardHeight,
@@ -26,6 +29,15 @@ import {
 } from './calibrationManager.js';
 import { clearSurfaceLandmarks } from './landmarksOverlay.js';
 import {
+  buildInternalOrgansGroup,
+  updateInternalOrgansTransform,
+  clearOrganHighlights,
+} from './internalOrgans.js';
+import {
+  translateLayerName,
+  deduplicateEnglishNames,
+} from '../data/materialNameTranslator.js';
+import {
   saveModelFromBuffer,
   touchModelMeta,
   getModelRecord,
@@ -35,9 +47,16 @@ import {
   loadMMDFromBuffer,
   loadMMDFromUrl,
   fetchArrayBufferWithProgress,
+  abortActiveOnlineLoad,
   createActiveLoadController,
   clearActiveLoadController,
 } from './mmdLoader.js';
+
+let activeModelLoadSeq = 0;
+function beginLoadSeq() {
+  abortActiveOnlineLoad();
+  return ++activeModelLoadSeq;
+}
 
 const gltfLoader = new GLTFLoader();
 const dracoLoader = new DRACOLoader();
@@ -79,6 +98,7 @@ export function clearActiveModel() {
   cancelManualCalibration(null);
   clearSurfaceLandmarks();
   hideSurfaceMarkers();
+  clearOrganHighlights();
   if (clinicalOverlayGroup) {
     clearGroupDeep(clinicalOverlayGroup);
   }
@@ -95,6 +115,7 @@ export function clearActiveModel() {
   state.allMeshes = [];
   state.meshRoleAuto.clear();
   state.meshOverrides.clear();
+  state.meshDisplayNames.clear();
   state.outerOrigState.clear();
 
   state.hasMultiMaterialSlots = false;
@@ -117,37 +138,56 @@ export function clearActiveModel() {
   state.currentCalibKey = null;
   state.currentModelIsDemo = false;
   state.calibBadgeText = 'Loading...';
+
+  updateInternalOrgansTransform();
+  requestRender('clear-model');
 }
 
 function registerMeshes(model) {
   const replacedOriginals = new Set();
+  const meshDisplayEntries = [];
 
   model.traverse((child) => {
     if (!child.isMesh) return;
     const origMats = Array.isArray(child.material) ? child.material : [child.material];
 
-    // Keep MMDToonMaterial instances intact (already unique per slot & avoids breaking ShaderMaterial getters);
-    // clone standard GLTF materials so shared materials across inner/outer meshes can toggle opacity independently.
+    // Keep MMDToonMaterial instances intact (preserves PMX FrontSide/DoubleSide culling & cutout alpha);
+    // clone standard GLTF/Demo materials so shared slots can toggle opacity independently.
     const preparedMats = origMats.map((m) => {
       if (!m) return null;
       if (m.isMMDToonMaterial) {
-        m.side = THREE.DoubleSide;
         return m;
       }
       replacedOriginals.add(m);
       const c = m.clone();
       c.side = THREE.DoubleSide;
+      if (c.map) enhanceTextureSharpness(c.map, { isToon: false, isColor: true });
+      if (c.emissiveMap) enhanceTextureSharpness(c.emissiveMap, { isToon: false, isColor: true });
+      if (c.normalMap) enhanceTextureSharpness(c.normalMap, { isToon: false, isColor: false });
+      if (c.roughnessMap) enhanceTextureSharpness(c.roughnessMap, { isToon: false, isColor: false });
+      if (c.metalnessMap) enhanceTextureSharpness(c.metalnessMap, { isToon: false, isColor: false });
+      if (c.aoMap) enhanceTextureSharpness(c.aoMap, { isToon: false, isColor: false });
       return c;
     }).filter(Boolean);
 
     child.material = preparedMats.length === 1 ? preparedMats[0] : preparedMats;
 
     preparedMats.forEach((m) => {
+      m.userData = m.userData || {};
+      const mmdMeta = m.userData.MMD || {};
+      const labelCombo = `${child.name || ''} ${mmdMeta.rawName || m.name || ''} ${mmdMeta.englishName || ''}`;
+      m.userData.isFacialFeature =
+        FACIAL_SAFEGUARD_RE.test(labelCombo) &&
+        !/weapon|fx|halo|armor|earring|hairpin/i.test(labelCombo);
+
       const snap = {
         transparent: Boolean(m.transparent),
         opacity: Number.isFinite(m.opacity) ? m.opacity : 1.0,
         depthWrite: m.depthWrite !== undefined ? Boolean(m.depthWrite) : true,
         visible: m.visible !== undefined ? Boolean(m.visible) : true,
+        side: m.side ?? THREE.FrontSide,
+        alphaTest: m.alphaTest ?? 0,
+        isHiddenMorphOverlay: Boolean(mmdMeta.isHiddenMorphOverlay),
       };
       state.outerOrigState.set(m, snap);
       state.matOrigState.set(m, snap);
@@ -161,8 +201,12 @@ function registerMeshes(model) {
       let hasInnerSlot = false;
 
       preparedMats.forEach((m, idx) => {
-        const slotName = (m.name && m.name.trim()) ? m.name.trim() : `${child.name || 'Part'} [${idx + 1}]`;
-        const autoRole = classifyNameToRole(slotName);
+        const mmdMeta = m.userData?.MMD || {};
+        const rawName = (mmdMeta.rawName || m.name || '').trim() || `${child.name || 'Part'} [${idx + 1}]`;
+        const englishHint = mmdMeta.englishName || '';
+        const autoRole = classifyNameToRole(`${rawName} ${englishHint}`);
+        const nameEn = translateLayerName(rawName, englishHint, autoRole);
+
         state.materialRoleAuto.set(m, autoRole);
         state.materialOverrides.set(m, 'auto');
         state.materialRoleEffective.set(m, autoRole);
@@ -170,26 +214,38 @@ function registerMeshes(model) {
           index: idx,
           mesh: child,
           material: m,
-          name: slotName,
+          name: rawName,
+          rawName,
+          nameEn,
           autoRole,
         });
         if (autoRole === 'outer') hasOuterSlot = true;
         if (autoRole === 'inner') hasInnerSlot = true;
       });
 
+      const meshRole = hasInnerSlot ? 'inner' : (hasOuterSlot ? 'outer' : 'auto');
       state.meshOverrides.set(child.uuid, 'auto');
-      if (hasInnerSlot) {
-        state.innerMeshes.push(child);
-        state.meshRoleAuto.set(child.uuid, 'inner');
-      } else {
-        state.meshRoleAuto.set(child.uuid, hasOuterSlot ? 'outer' : 'auto');
-      }
-      if (hasOuterSlot) {
-        state.outerMeshes.push(child);
-      }
+      state.meshRoleAuto.set(child.uuid, meshRole);
+      if (hasInnerSlot) state.innerMeshes.push(child);
+      if (hasOuterSlot) state.outerMeshes.push(child);
+
+      const rawMeshName = (child.name || '').trim() || 'Character Mesh';
+      meshDisplayEntries.push({
+        uuid: child.uuid,
+        rawName: rawMeshName,
+        nameEn: translateLayerName(rawMeshName, '', meshRole),
+      });
     } else {
       const m0 = preparedMats[0];
-      const role = classifyNameToRole(`${child.name || ''} ${m0?.name || ''}`);
+      const mmdMeta = m0?.userData?.MMD || {};
+      const meshRaw = (child.name || '').trim();
+      const matRaw = (mmdMeta.rawName || m0?.name || '').trim();
+      const rawName = (meshRaw && !/^(mesh|primitive|object|node)([_\s-]?\d+)?$/i.test(meshRaw))
+        ? meshRaw
+        : (matRaw || meshRaw || `Part_${state.allMeshes.length}`);
+      const englishHint = mmdMeta.englishName || '';
+      const role = classifyNameToRole(`${meshRaw} ${matRaw} ${englishHint}`);
+
       state.meshRoleAuto.set(child.uuid, role);
       state.meshOverrides.set(child.uuid, 'auto');
       if (role === 'outer') {
@@ -197,7 +253,24 @@ function registerMeshes(model) {
       } else if (role === 'inner') {
         state.innerMeshes.push(child);
       }
+
+      meshDisplayEntries.push({
+        uuid: child.uuid,
+        rawName,
+        nameEn: translateLayerName(rawName, englishHint, role),
+      });
     }
+  });
+
+  if (state.materialSlotList.length > 0) {
+    deduplicateEnglishNames(state.materialSlotList);
+  }
+  deduplicateEnglishNames(meshDisplayEntries);
+  meshDisplayEntries.forEach((entry) => {
+    state.meshDisplayNames.set(entry.uuid, {
+      nameEn: entry.nameEn,
+      rawName: entry.rawName,
+    });
   });
 
   // Dispose only replaced original GLTF material wrappers (textures remain referenced by clones)
@@ -251,6 +324,27 @@ export function applyClothesXray() {
   if (btn) {
     btn.classList.toggle('active-tool', state.xrayClothes);
   }
+  const subbar = document.getElementById('xray-subbar');
+  if (subbar) {
+    subbar.classList.toggle('hidden', !state.xrayClothes);
+  }
+  const organsBtn = document.getElementById('btn-toggle-organs');
+  if (organsBtn) {
+    organsBtn.classList.toggle('active-tool', state.showInternalOrgans);
+  }
+  const glassBtn = document.getElementById('btn-toggle-body-glass');
+  if (glassBtn) {
+    glassBtn.classList.toggle('active-tool', state.xrayBodyGlass && state.showInternalOrgans);
+    glassBtn.disabled = !state.showInternalOrgans;
+  }
+  const pickBtn = document.getElementById('btn-toggle-organ-pick');
+  if (pickBtn) {
+    pickBtn.classList.toggle('active-tool', state.directOrganPick && state.showInternalOrgans);
+    pickBtn.disabled = !state.showInternalOrgans;
+  }
+
+  const useBodyGlass = Boolean(state.xrayClothes && state.showInternalOrgans && state.xrayBodyGlass);
+  const bodyGlassOpacity = Number.isFinite(state.bodyGlassOpacity) ? state.bodyGlassOpacity : 0.42;
 
   for (const mesh of state.allMeshes) {
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
@@ -263,7 +357,7 @@ export function applyClothesXray() {
         if (!orig) return;
         const role = state.materialRoleEffective.get(m) || state.materialRoleAuto.get(m) || 'auto';
 
-        if (role === 'hidden') {
+        if (role === 'hidden' || orig.isHiddenMorphOverlay || orig.opacity <= 0.005) {
           m.visible = false;
           return;
         }
@@ -272,6 +366,10 @@ export function applyClothesXray() {
         if (role === 'outer' && state.xrayClothes) {
           m.transparent = true;
           m.opacity = state.clothesOpacity;
+          m.depthWrite = false;
+        } else if (useBodyGlass && role !== 'outer' && !m.userData?.isFacialFeature) {
+          m.transparent = true;
+          m.opacity = Math.min(orig.opacity, bodyGlassOpacity);
           m.depthWrite = false;
         } else {
           m.transparent = orig.transparent;
@@ -295,9 +393,20 @@ export function applyClothesXray() {
       if (!m) return;
       const orig = state.matOrigState.get(m) || state.outerOrigState.get(m);
       if (!orig) return;
+
+      if (orig.isHiddenMorphOverlay || orig.opacity <= 0.005) {
+        m.visible = false;
+        return;
+      }
+      m.visible = orig.visible !== false;
+
       if (isOuter && state.xrayClothes) {
         m.transparent = true;
         m.opacity = state.clothesOpacity;
+        m.depthWrite = false;
+      } else if (useBodyGlass && !isOuter && !m.userData?.isFacialFeature) {
+        m.transparent = true;
+        m.opacity = Math.min(orig.opacity, bodyGlassOpacity);
         m.depthWrite = false;
       } else {
         m.transparent = orig.transparent;
@@ -307,6 +416,9 @@ export function applyClothesXray() {
       m.needsUpdate = true;
     });
   }
+
+  updateInternalOrgansTransform();
+  requestRender('xray');
 }
 
 async function finalizeLoadedModel(
@@ -315,12 +427,18 @@ async function finalizeLoadedModel(
   {
     calibKey = null,
     sourceType = 'local',
+    lightingProfile = 'pbr_glb',
     isDemo = false,
+    expectedSeq = null,
     showToast,
     onAfterFinalize,
     extraToastNote = '',
   }
 ) {
+  if (expectedSeq !== null && expectedSeq !== activeModelLoadSeq) {
+    return false;
+  }
+
   state.currentModelName = modelName;
   state.currentCalibKey = calibKey || modelName;
   state.currentModelSource = isDemo ? 'demo' : sourceType;
@@ -344,6 +462,10 @@ async function finalizeLoadedModel(
   state.yOffset = 0;
   state.torsoScale = 1.0;
   const savedCalib = !isDemo ? await getModelCalibration(state.currentCalibKey) : null;
+  if (expectedSeq !== null && expectedSeq !== activeModelLoadSeq) {
+    return false;
+  }
+
   if (savedCalib) {
     if (savedCalib.presetKey) state.presetKey = savedCalib.presetKey;
     state.yOffset = savedCalib.yOffset ?? 0;
@@ -360,22 +482,25 @@ async function finalizeLoadedModel(
     state.presetKey = 'anime';
   }
 
+  applyLightingProfile(lightingProfile);
   computeBaseAnchors();
+  buildInternalOrgansGroup();
   applyClothesXray();
 
-  camera.position.set(0, 1.08, zTorsoMid + 2.38);
-  controls.target.set(0, 1.02, zTorsoMid);
-  controls.update();
+  computeModelVisualBounds(pivotGroup);
+  frameCameraToModel('reset', { animate: false });
 
   document.getElementById('welcome-overlay')?.classList.add('hidden');
 
   if (onAfterFinalize) onAfterFinalize();
+  requestRender('finalize-model');
 
   if (showToast) {
     const restoredTag = savedCalib ? ' • โหลดค่าปรับเทียบเดิม ✓' : '';
     const note = extraToastNote ? ` (${extraToastNote})` : '';
     showToast(`โหลด ${modelName} สำเร็จ (${state.calibBadgeText}${restoredTag})${note}`);
   }
+  return true;
 }
 
 export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks = {}) {
@@ -385,7 +510,10 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
     saveToStore = false,
     fileSize = null,
     sourceType = saveToStore ? 'local' : 'indexeddb',
+    _seq = null,
   } = callbacks;
+  const mySeq = _seq ?? beginLoadSeq();
+
   const blob = new Blob([arrayBuffer], { type: 'model/gltf-binary' });
   const url = URL.createObjectURL(blob);
   if (showToast) showToast('กำลังโหลดและวิเคราะห์โครงสร้างโมเดล...');
@@ -395,13 +523,13 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
       url,
       async (gltf) => {
         URL.revokeObjectURL(url);
-        clearActiveModel();
-
-        // Outer pivotGroup guarantees Z-up / pre-rotated scenes orient cleanly around world Y
-        const pivotGroup = new THREE.Group();
-        pivotGroup.add(gltf.scene);
-        setActiveModelGroup(pivotGroup);
-        scene.add(pivotGroup);
+        if (mySeq !== activeModelLoadSeq) {
+          const tmp = new THREE.Group();
+          tmp.add(gltf.scene);
+          clearGroupDeep(tmp);
+          resolve(false);
+          return;
+        }
 
         if (saveToStore) {
           try {
@@ -411,20 +539,48 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
               showToast('พื้นที่บันทึกในเครื่องเต็ม — ลบโมเดลเก่าออกเพื่อเพิ่มที่ว่าง');
             }
           }
+          if (mySeq !== activeModelLoadSeq) {
+            const tmp = new THREE.Group();
+            tmp.add(gltf.scene);
+            clearGroupDeep(tmp);
+            resolve(false);
+            return;
+          }
         }
 
-        await finalizeLoadedModel(pivotGroup, fileName, {
+        clearActiveModel();
+
+        // Outer pivotGroup guarantees Z-up / pre-rotated scenes orient cleanly around world Y
+        const pivotGroup = new THREE.Group();
+        pivotGroup.add(gltf.scene);
+        setActiveModelGroup(pivotGroup);
+        scene.add(pivotGroup);
+
+        const ok = await finalizeLoadedModel(pivotGroup, fileName, {
           calibKey: fileName,
           sourceType,
+          lightingProfile: 'pbr_glb',
           isDemo: false,
+          expectedSeq: mySeq,
           showToast,
           onAfterFinalize,
         });
+        if (!ok) {
+          scene.remove(pivotGroup);
+          clearGroupDeep(pivotGroup);
+          if (getActiveModelGroup() === pivotGroup) setActiveModelGroup(null);
+          resolve(false);
+          return;
+        }
         resolve(true);
       },
       undefined,
       (err) => {
         URL.revokeObjectURL(url);
+        if (mySeq !== activeModelLoadSeq) {
+          resolve(false);
+          return;
+        }
         console.error('GLTF load error:', err);
         if (showToast) showToast('ไม่สามารถเปิดไฟล์ .glb/.gltf นี้ได้');
         resolve(false);
@@ -434,10 +590,13 @@ export async function loadCharacterFromBuffer(arrayBuffer, fileName, callbacks =
 }
 
 export async function loadCharacterGLB(file, callbacks = {}) {
+  const mySeq = callbacks._seq ?? beginLoadSeq();
   // Single ArrayBuffer read prevents 2x-3x peak RAM spikes on mobile Safari/Chrome
   const buf = await file.arrayBuffer();
+  if (mySeq !== activeModelLoadSeq) return false;
   return loadCharacterFromBuffer(buf, file.name, {
     ...callbacks,
+    _seq: mySeq,
     saveToStore: true,
     sourceType: 'local',
     fileSize: file.size || buf.byteLength,
@@ -450,13 +609,22 @@ export async function loadCharacterFile(file, callbacks = {}) {
   const lowerName = file.name.toLowerCase();
 
   if (lowerName.endsWith('.pmx') || lowerName.endsWith('.pmd')) {
+    const mySeq = beginLoadSeq();
     if (showToast) showToast('กำลังอ่านไฟล์ MMD (.pmx) ในเครื่อง...');
     try {
       const buf = await file.arrayBuffer();
+      if (mySeq !== activeModelLoadSeq) return false;
+
       // Parse before clearing existing model so corrupted local .pmx leaves active scene safe
       const { rootGroup } = await loadMMDFromBuffer(buf, '', {
         displayName: file.name,
       });
+      if (mySeq !== activeModelLoadSeq) {
+        const tmp = new THREE.Group();
+        tmp.add(rootGroup);
+        clearGroupDeep(tmp);
+        return false;
+      }
 
       clearActiveModel();
       const pivotGroup = new THREE.Group();
@@ -464,16 +632,25 @@ export async function loadCharacterFile(file, callbacks = {}) {
       setActiveModelGroup(pivotGroup);
       scene.add(pivotGroup);
 
-      await finalizeLoadedModel(pivotGroup, file.name, {
+      const ok = await finalizeLoadedModel(pivotGroup, file.name, {
         calibKey: file.name,
         sourceType: 'local',
+        lightingProfile: 'anime_mmd',
         isDemo: false,
+        expectedSeq: mySeq,
         showToast,
         onAfterFinalize,
         extraToastNote: 'PMX ในเครื่องไม่มีโฟลเดอร์ Texture — ใช้โครงร่าง 3D',
       });
+      if (!ok) {
+        scene.remove(pivotGroup);
+        clearGroupDeep(pivotGroup);
+        if (getActiveModelGroup() === pivotGroup) setActiveModelGroup(null);
+        return false;
+      }
       return true;
     } catch (err) {
+      if (mySeq !== activeModelLoadSeq) return false;
       console.error('Local PMX load error:', err);
       if (showToast) showToast(err?.message || 'ไม่สามารถเปิดไฟล์ .pmx นี้ได้');
       return false;
@@ -485,17 +662,21 @@ export async function loadCharacterFile(file, callbacks = {}) {
 
 export async function loadSavedRecord(metaOrRecord, callbacks = {}) {
   const { showToast } = callbacks;
+  const mySeq = beginLoadSeq();
   let rec = metaOrRecord;
   if (!rec?.data) {
     rec = await getModelRecord(metaOrRecord.name);
   }
+  if (mySeq !== activeModelLoadSeq) return false;
   if (!rec || !rec.data) {
     if (showToast) showToast(`ไม่พบข้อมูลโมเดล ${metaOrRecord?.name || ''} ในเครื่อง`);
     return false;
   }
   await touchModelMeta(rec.name, rec.size || rec.data.byteLength);
+  if (mySeq !== activeModelLoadSeq) return false;
   return loadCharacterFromBuffer(rec.data, rec.name, {
     ...callbacks,
+    _seq: mySeq,
     saveToStore: false,
     sourceType: 'indexeddb',
   });
@@ -519,14 +700,16 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
     ? `${item.name} (${item.variant})`
     : item.name;
 
+  const mySeq = ++activeModelLoadSeq;
   const controller = createActiveLoadController();
   state.onlineLoading = true;
+  let modelContentGroup = null;
 
   try {
-    let modelContentGroup = null;
     let extraNote = '';
+    const isMmdFormat = item.format === 'pmx' || item.format === 'pmd';
 
-    if (item.format === 'pmx' || item.format === 'pmd') {
+    if (isMmdFormat) {
       const result = await loadMMDFromUrl(item.modelUrl, item.resourceBaseUrl, {
         displayName,
         signal: controller.signal,
@@ -548,20 +731,26 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
           }
         },
       });
+      if (controller.signal.aborted || mySeq !== activeModelLoadSeq) {
+        throw new DOMException('ยกเลิกการโหลดโมเดลแล้ว', 'AbortError');
+      }
       if (onProgress) onProgress({ stage: 'parse', loaded: buf.byteLength, total: buf.byteLength, percent: 90 });
 
       const gltf = await new Promise((resolve, reject) => {
         gltfLoader.parse(buf, item.resourceBaseUrl || '', resolve, reject);
       });
-      if (controller.signal.aborted) {
-        throw new DOMException('ยกเลิกการโหลดโมเดลแล้ว', 'AbortError');
-      }
       modelContentGroup = gltf.scene;
     } else {
       throw new Error(`ยังไม่รองรับฟอร์แมต .${item.format || 'unknown'}`);
     }
 
-    if (controller.signal.aborted) {
+    if (controller.signal.aborted || mySeq !== activeModelLoadSeq) {
+      if (modelContentGroup) {
+        const tmp = new THREE.Group();
+        tmp.add(modelContentGroup);
+        clearGroupDeep(tmp);
+        modelContentGroup = null;
+      }
       throw new DOMException('ยกเลิกการโหลดโมเดลแล้ว', 'AbortError');
     }
 
@@ -569,23 +758,39 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
     clearActiveModel();
     const pivotGroup = new THREE.Group();
     pivotGroup.add(modelContentGroup);
+    modelContentGroup = null;
     setActiveModelGroup(pivotGroup);
     scene.add(pivotGroup);
 
-    await finalizeLoadedModel(pivotGroup, displayName, {
+    const ok = await finalizeLoadedModel(pivotGroup, displayName, {
       calibKey: item.calibKey || item.id,
       sourceType: 'online',
+      lightingProfile: isMmdFormat ? 'anime_mmd' : 'pbr_glb',
       isDemo: false,
+      expectedSeq: mySeq,
       showToast,
       onAfterFinalize,
       extraToastNote: extraNote,
     });
 
+    if (!ok) {
+      scene.remove(pivotGroup);
+      clearGroupDeep(pivotGroup);
+      if (getActiveModelGroup() === pivotGroup) setActiveModelGroup(null);
+      return { ok: false, aborted: true };
+    }
+
     if (onProgress) onProgress({ stage: 'done', loaded: 1, total: 1, percent: 100 });
     return { ok: true };
   } catch (err) {
-    if (err?.name === 'AbortError') {
-      if (showToast) showToast('ยกเลิกการโหลดโมเดลออนไลน์แล้ว');
+    if (modelContentGroup) {
+      const tmp = new THREE.Group();
+      tmp.add(modelContentGroup);
+      clearGroupDeep(tmp);
+      modelContentGroup = null;
+    }
+    if (err?.name === 'AbortError' || mySeq !== activeModelLoadSeq) {
+      if (showToast && mySeq === activeModelLoadSeq) showToast('ยกเลิกการโหลดโมเดลออนไลน์แล้ว');
       return { ok: false, aborted: true };
     }
     console.warn('Online model load failed:', err);
@@ -594,12 +799,15 @@ export async function loadOnlineModelItem(item, callbacks = {}) {
     return { ok: false, error: msg };
   } finally {
     clearActiveLoadController(controller);
-    state.onlineLoading = false;
+    if (mySeq === activeModelLoadSeq) {
+      state.onlineLoading = false;
+    }
   }
 }
 
 export async function loadDemoMannequin(callbacks = {}) {
   const { showToast, onAfterFinalize } = callbacks;
+  const mySeq = beginLoadSeq();
   clearActiveModel();
 
   const model = new THREE.Group();
@@ -668,7 +876,9 @@ export async function loadDemoMannequin(callbacks = {}) {
   scene.add(pivotGroup);
 
   await finalizeLoadedModel(pivotGroup, 'หุ่นตัวอย่าง (Demo)', {
+    lightingProfile: 'pbr_glb',
     isDemo: true,
+    expectedSeq: mySeq,
     showToast,
     onAfterFinalize,
   });

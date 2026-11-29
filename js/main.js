@@ -4,12 +4,15 @@ import {
   initScene,
   renderer,
   stepScene,
+  requestRender,
+  setRequestRenderCallback,
   getActiveModelGroup,
   getLastOrbitEndTime,
   placeSurfaceMarker,
 } from './engine/sceneManager.js';
 import { performSmartRaycast } from './engine/raycastEngine.js';
 import { classifyTappedPoint } from './engine/anatomyClassifier.js';
+import { updateOrganPulse, clearOrganHighlights } from './engine/internalOrgans.js';
 import {
   handleManualCalibrationTap,
   setOnCalibrationChanged,
@@ -120,9 +123,30 @@ function onPointerUp(e) {
   const pick = performSmartRaycast(ndc);
   if (!pick) {
     if (!state.quizMode && state.manualCalibStep === 0) {
+      clearOrganHighlights();
       hideInfoCard();
       if (state.overlayMode !== 'referred') hideOverlayInfoCard();
     }
+    return;
+  }
+
+  if (pick.isOrganPick) {
+    if (state.manualCalibStep > 0) {
+      placeSurfaceMarker(pick.point, pick.normal);
+      handleManualCalibrationTap(pick.point, { showToast, setGuidesVisible });
+      return;
+    }
+    placeSurfaceMarker(pick.point, pick.normal);
+    const org = pick.organData;
+    const primaryZone = org.primaryZone;
+    const isBack = primaryZone.startsWith('back_') || primaryZone.startsWith('cva_');
+    const result = {
+      zone: primaryZone,
+      orientText: isBack ? 'ด้านหลัง' : 'ด้านหน้า',
+      sideLabel: org.id.includes('right') ? 'ซีกขวา' : org.id.includes('left') ? 'ซีกซ้าย' : 'ช่องท้อง/ทรวงอก',
+      organId: org.id,
+    };
+    handleInspectionResult(result, pick.depthBadge);
     return;
   }
 
@@ -150,7 +174,9 @@ function applyStoredPreferences() {
   if (typeof prefs.bgSyncLights === 'boolean') state.bgSyncLights = prefs.bgSyncLights;
   if (typeof prefs.bgCustomDim === 'number') state.bgCustomDim = prefs.bgCustomDim;
   if (typeof prefs.bgCustomBlur === 'number') state.bgCustomBlur = prefs.bgCustomBlur;
-  if (prefs.perfMode) state.perfMode = prefs.perfMode;
+  if (prefs.perfMode === 'lite' || prefs.perfMode === 'auto' || prefs.perfMode === 'high') {
+    state.perfMode = prefs.perfMode;
+  }
   if (typeof prefs.quizBestStreak === 'number') state.quizBestStreak = prefs.quizBestStreak;
 }
 
@@ -169,10 +195,13 @@ function stopRenderLoop() {
 function animate(now) {
   rafId = null;
   if (document.hidden) return;
-  stepScene(now);
+  const { needsMoreFrames } = stepScene(now);
+  const organBusy = updateOrganPulse(now);
   updateLandmarks2D();
   updateClinicalOverlays2D();
-  rafId = requestAnimationFrame(animate);
+  if (needsMoreFrames || organBusy) {
+    startRenderLoop();
+  }
 }
 
 async function registerServiceWorker() {
@@ -186,6 +215,7 @@ async function registerServiceWorker() {
 
 async function bootstrap() {
   applyStoredPreferences();
+  setRequestRenderCallback(startRenderLoop);
 
   setDbBlockedHandler(() => {
     showToast('กรุณาปิดแท็บอื่นของแอปนี้ชั่วคราวเพื่อให้ฐานข้อมูลอัปเดตสำเร็จ');
@@ -214,12 +244,15 @@ async function bootstrap() {
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', resetPointerState);
 
-  window.addEventListener('resize', () => {
+  const handleUiRectResize = () => {
     cacheLandmarkDimensions();
     cacheClinicalOverlayDimensions();
     state.landmarksDirty = true;
     state.overlaysDirty = true;
-  });
+    requestRender('ui-resize');
+  };
+  window.addEventListener('resize', handleUiRectResize);
+  window.visualViewport?.addEventListener('resize', handleUiRectResize);
 
   const handleNetStatusChange = () => {
     updateConnectivityUI();

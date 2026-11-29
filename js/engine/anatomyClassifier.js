@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { state } from '../state.js';
 import { ANATOMY_ZONES } from '../data/anatomyZones.js';
 import { getTorsoMetricsAtY } from './silhouetteProfiler.js';
-import { computeTrueSkinnedNormal } from './raycastEngine.js';
+import { computeTrueSkinnedNormal, intersectVisibleSurfaces } from './raycastEngine.js';
 
 export function pointToSegment(P, A, B) {
   const AB = B.clone().sub(A);
@@ -469,9 +469,9 @@ export function resolveZone3DPoint(zoneId) {
   const probeRay = new THREE.Raycaster();
   const raycastSurface = (origin, dir, fallbackPt, fallbackN) => {
     probeRay.set(origin, dir.clone().normalize());
-    let hits = targetMeshes.length > 0 ? probeRay.intersectObjects(targetMeshes, false) : [];
+    let hits = intersectVisibleSurfaces(probeRay, targetMeshes);
     if (hits.length === 0 && fallbackMeshes.length > 0) {
-      hits = probeRay.intersectObjects(fallbackMeshes, false);
+      hits = intersectVisibleSurfaces(probeRay, fallbackMeshes);
     }
     if (hits.length > 0) {
       return {

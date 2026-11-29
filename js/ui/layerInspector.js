@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { translateLayerName } from '../data/materialNameTranslator.js';
 import {
   applyClothesXray,
   recomputeMeshBuckets,
@@ -19,6 +20,23 @@ export function initLayerInspector({ showToast }) {
       if (!state.xrayClothes && hasOuterTargets) {
         state.xrayClothes = true;
       }
+      applyClothesXray();
+    });
+  }
+
+  const glassSlider = document.getElementById('body-glass-slider');
+  const glassVal = document.getElementById('body-glass-val');
+  if (glassSlider && glassVal) {
+    const pct = Math.round((state.bodyGlassOpacity ?? 0.42) * 100);
+    glassSlider.value = String(pct);
+    glassVal.textContent = `${pct}%`;
+
+    glassSlider.addEventListener('input', (e) => {
+      state.bodyGlassOpacity = parseInt(e.target.value, 10) / 100;
+      glassVal.textContent = `${e.target.value}%`;
+      if (!state.xrayClothes) state.xrayClothes = true;
+      if (!state.showInternalOrgans) state.showInternalOrgans = true;
+      if (!state.xrayBodyGlass) state.xrayBodyGlass = true;
       applyClothesXray();
     });
   }
@@ -59,10 +77,41 @@ function buildRoleSelect(autoRole, currentVal, onChange) {
   return select;
 }
 
+function makeLayerNameNode(nameEn, rawName) {
+  const wrap = document.createElement('div');
+  wrap.className = 'layer-name-wrap';
+
+  const primary = document.createElement('span');
+  primary.className = 'layer-name-en';
+  primary.textContent = nameEn || rawName || 'Part';
+  wrap.appendChild(primary);
+
+  const cleanRaw = (rawName || '').trim();
+  const cleanEn = (nameEn || '').trim();
+  if (cleanRaw && cleanRaw !== cleanEn) {
+    const sub = document.createElement('span');
+    sub.className = 'layer-name-raw';
+    sub.textContent = cleanRaw;
+    wrap.appendChild(sub);
+    wrap.title = `${cleanEn} • Original: ${cleanRaw}`;
+  } else {
+    wrap.title = cleanEn || cleanRaw || 'Part';
+  }
+  return wrap;
+}
+
 export function refreshLayerInspector() {
   const container = document.getElementById('layer-mesh-list');
   if (!container) return;
   container.innerHTML = '';
+
+  const glassSlider = document.getElementById('body-glass-slider');
+  const glassVal = document.getElementById('body-glass-val');
+  if (glassSlider && glassVal) {
+    const pct = Math.round((state.bodyGlassOpacity ?? 0.42) * 100);
+    glassSlider.value = String(pct);
+    glassVal.textContent = `${pct}%`;
+  }
 
   if (state.allMeshes.length === 0) {
     container.innerHTML = '<div class="empty-note">ยังไม่ได้โหลดโมเดล</div>';
@@ -79,11 +128,7 @@ export function refreshLayerInspector() {
       const row = document.createElement('div');
       row.className = 'layer-row';
 
-      const name = document.createElement('span');
-      name.className = 'layer-name';
-      name.textContent = slot.name;
-      name.title = slot.name;
-
+      const nameWrap = makeLayerNameNode(slot.nameEn || slot.name, slot.rawName || slot.name);
       const select = buildRoleSelect(
         slot.autoRole,
         state.materialOverrides.get(slot.material) || 'auto',
@@ -93,7 +138,7 @@ export function refreshLayerInspector() {
         }
       );
 
-      row.append(name, select);
+      row.append(nameWrap, select);
       container.appendChild(row);
     });
     return;
@@ -103,12 +148,13 @@ export function refreshLayerInspector() {
     const row = document.createElement('div');
     row.className = 'layer-row';
 
-    const name = document.createElement('span');
-    name.className = 'layer-name';
-    name.textContent = mesh.name || `Mesh_${idx + 1}`;
-    name.title = name.textContent;
-
     const autoRole = state.meshRoleAuto.get(mesh.uuid) || 'auto';
+    const disp = state.meshDisplayNames.get(mesh.uuid) || {
+      rawName: mesh.name || `Mesh_${idx + 1}`,
+      nameEn: translateLayerName(mesh.name || `Part_${idx + 1}`, '', autoRole),
+    };
+    const nameWrap = makeLayerNameNode(disp.nameEn, disp.rawName);
+
     const select = buildRoleSelect(
       autoRole,
       state.meshOverrides.get(mesh.uuid) || 'auto',
@@ -118,7 +164,7 @@ export function refreshLayerInspector() {
       }
     );
 
-    row.append(name, select);
+    row.append(nameWrap, select);
     container.appendChild(row);
   });
 }

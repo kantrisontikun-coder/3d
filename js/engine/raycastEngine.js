@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { state } from '../state.js';
+import { INTERNAL_ORGANS_DATA } from '../data/internalOrgansData.js';
 import { camera } from './sceneManager.js';
+import { getOrganRaycastMeshes } from './internalOrgans.js';
 
 const raycaster = new THREE.Raycaster();
 
@@ -173,23 +175,72 @@ function makePickResult(hit, depthBadge) {
 }
 
 /**
+ * Shared multi-material visibility filter: skips meshes with `visible === false` AND
+ * multi-material face groups whose slot material is hidden or a zero-alpha morph overlay.
+ */
+export function intersectVisibleSurfaces(rc, meshes) {
+  if (!rc || !Array.isArray(meshes) || meshes.length === 0) return [];
+  const visibleMeshes = meshes.filter((m) => m && m.visible);
+  if (visibleMeshes.length === 0) return [];
+  const rawHits = rc.intersectObjects(visibleMeshes, false);
+  return rawHits.filter((h) => {
+    const m = getHitMaterial(h);
+    return !m || (m.visible !== false && !m.userData?.MMD?.isHiddenMorphOverlay);
+  });
+}
+
+export function pickInternalOrgan(ndc) {
+  if (!state.xrayClothes || !state.showInternalOrgans) return null;
+  const organMeshes = getOrganRaycastMeshes();
+  if (organMeshes.length === 0) return null;
+
+  raycaster.setFromCamera(ndc, camera);
+  const hits = raycaster.intersectObjects(organMeshes, false);
+  if (hits.length === 0) return null;
+
+  const hit = hits[0];
+  const organId = hit.object?.userData?.organId;
+  const organData = organId ? INTERNAL_ORGANS_DATA[organId] : null;
+  if (!organData) return null;
+
+  const normal = hit.face?.normal
+    ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld).normalize()
+    : camera.position.clone().sub(hit.point).normalize();
+
+  return {
+    isOrganPick: true,
+    organId,
+    organData,
+    hit,
+    point: hit.point.clone(),
+    normal,
+    boneInfo: null,
+    depthBadge: `อวัยวะ 3D • ${organData.en}`,
+  };
+}
+
+/**
  * Single-Pass Non-Piercing Smart Raycast:
  * - Prevents hollow/open-back clothes from piercing through empty space to hit the inner back wall,
  *   even when X-Ray Clothes mode is enabled!
  * - Compensates negative-determinant mirrored transforms when verifying camera-facing outward normals.
  * - Filters hidden multi-material face groups (`material.visible === false`) ignored by Mesh.raycast().
+ * - Supports direct internal organ picking in X-Ray mode.
  */
 export function performSmartRaycast(ndc) {
-  raycaster.setFromCamera(ndc, camera);
-  const visibleAll = state.allMeshes.filter((m) => m.visible);
-  if (visibleAll.length === 0) return null;
+  if (state.xrayClothes && state.showInternalOrgans && state.directOrganPick) {
+    const organPick = pickInternalOrgan(ndc);
+    if (organPick) return organPick;
+  }
 
-  const rawHits = raycaster.intersectObjects(visibleAll, false);
-  const allHits = rawHits.filter((h) => {
-    const m = getHitMaterial(h);
-    return !m || m.visible !== false;
-  });
-  if (allHits.length === 0) return null;
+  raycaster.setFromCamera(ndc, camera);
+  const allHits = intersectVisibleSurfaces(raycaster, state.allMeshes);
+  if (allHits.length === 0) {
+    if (state.xrayClothes && state.showInternalOrgans) {
+      return pickInternalOrgan(ndc);
+    }
+    return null;
+  }
 
   const frontHit = allHits[0];
   const dFront = frontHit.distance;

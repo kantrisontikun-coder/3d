@@ -6,9 +6,11 @@ import {
   getActiveModelGroup,
   showTempCalibRing,
   clearTempCalibRing,
+  requestRender,
 } from './sceneManager.js';
 import { getTorsoMetricsAtY } from './silhouetteProfiler.js';
 import { buildSurfaceLandmarks } from './landmarksOverlay.js';
+import { updateInternalOrgansTransform } from './internalOrgans.js';
 import { saveModelCalibration } from '../storage/modelStore.js';
 
 let onCalibrationChangedCb = null;
@@ -246,7 +248,9 @@ export function applyOffsetsAndRebuild() {
 
   rebuildVisualGuides();
   buildSurfaceLandmarks();
+  updateInternalOrgansTransform();
   if (onCalibrationChangedCb) onCalibrationChangedCb();
+  requestRender('calib-rebuild');
 }
 
 export function persistCurrentCalibration() {
@@ -274,7 +278,10 @@ export function rebuildVisualGuides() {
     ch.material?.dispose();
     guideGroup.remove(ch);
   }
-  if (!getActiveModelGroup()) return;
+  if (!getActiveModelGroup()) {
+    requestRender('guides-clear');
+    return;
+  }
 
   const a = state.anchors;
   const rings = [
@@ -327,6 +334,7 @@ export function rebuildVisualGuides() {
   });
 
   guideGroup.visible = state.showGuides;
+  requestRender('guides-rebuild');
 }
 
 export function startManualCalibration(mode = '2tap', onBeforeStart = null) {

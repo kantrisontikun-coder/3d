@@ -166,6 +166,7 @@ function renderCustomRepoList() {
       removeCustomGitHubRepo(r.id);
       if (state.onlineActiveTab === r.id) {
         state.onlineActiveTab = 'custom';
+        loadedTabId = null;
         currentItems = [];
       }
       renderCustomRepoList();
@@ -493,6 +494,7 @@ export function initOnlineCatalogUI(callbacks = {}) {
 
     if (customInput) customInput.value = '';
     state.onlineActiveTab = res.repo.id;
+    loadedTabId = null;
     renderCustomRepoList();
 
     if (res.count === 0 && res.unsupportedBpmxCount > 0) {

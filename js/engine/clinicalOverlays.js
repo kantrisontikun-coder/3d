@@ -12,10 +12,11 @@ import {
   placeSurfaceMarker,
   smoothCameraTo,
   clearGroupDeep,
+  requestRender,
 } from './sceneManager.js';
 import { resolveZone3DPoint } from './anatomyClassifier.js';
 import { getTorsoMetricsAtY } from './silhouetteProfiler.js';
-import { computeTrueSkinnedNormal } from './raycastEngine.js';
+import { computeTrueSkinnedNormal, intersectVisibleSurfaces } from './raycastEngine.js';
 
 const projVec = new THREE.Vector3();
 let activeOverlayPins = [];
@@ -35,6 +36,7 @@ export function clearClinicalOverlays() {
   if (layer) layer.innerHTML = '';
   if (svg) svg.innerHTML = '';
   activeOverlayPins = [];
+  requestRender('clinical-overlay-clear');
 }
 
 function getRaycastTargetMeshes() {
@@ -53,7 +55,7 @@ function resolveExamPoint3D(item) {
     const origin = new THREE.Vector3(x, y, m.centerZ + 1.3);
     const dir = new THREE.Vector3(0, 0, -1);
     const ray = new THREE.Raycaster(origin, dir);
-    const hits = ray.intersectObjects(getRaycastTargetMeshes(), false);
+    const hits = intersectVisibleSurfaces(ray, getRaycastTargetMeshes());
     if (hits.length > 0) {
       const pt = hits[0].point.clone();
       const norm = computeTrueSkinnedNormal(hits[0], origin);
@@ -74,7 +76,7 @@ function resolveZoneWithOverride(zoneId, customNormX = null) {
   const x = m.centerX + customNormX * m.halfWidth;
   const origin = new THREE.Vector3(x, y, m.centerZ + 1.3);
   const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, 0, -1));
-  const hits = ray.intersectObjects(getRaycastTargetMeshes(), false);
+  const hits = intersectVisibleSurfaces(ray, getRaycastTargetMeshes());
   if (hits.length > 0) {
     return {
       ...base,
@@ -161,7 +163,7 @@ function addTorsoContourRing(y, colorHex, bandOffset = 0.004) {
     // Cast inward from 0.45m out (limited radius avoids outer flared arms when near torso)
     const origin = center.clone().addScaledVector(radialDir, Math.min(m.halfWidth + 0.05, 0.22));
     ray.set(origin, radialDir.clone().negate());
-    const hits = ray.intersectObjects(targetMeshes, false);
+    const hits = intersectVisibleSurfaces(ray, targetMeshes);
     if (hits.length > 0 && hits[0].point.distanceTo(center) <= m.halfWidth * 1.45) {
       pts.push(hits[0].point.clone().addScaledVector(radialDir, bandOffset));
     } else {
@@ -178,7 +180,7 @@ function addTorsoContourRing(y, colorHex, bandOffset = 0.004) {
   // Return anterior center projection point for label placement
   const frontOrigin = new THREE.Vector3(m.centerX, y, m.centerZ + 0.5);
   ray.set(frontOrigin, new THREE.Vector3(0, 0, -1));
-  const fHits = ray.intersectObjects(targetMeshes, false);
+  const fHits = intersectVisibleSurfaces(ray, targetMeshes);
   return fHits.length > 0 ? fHits[0].point.clone() : pts[Math.floor(segs / 4)];
 }
 
@@ -205,7 +207,7 @@ function addLegDermatomeStrip(isPosterior, colorHex) {
       const p = new THREE.Vector3().lerpVectors(waypoints[i], waypoints[i + 1], s / 5);
       const origin = p.clone().addScaledVector(dir, 0.45);
       ray.set(origin, dir.clone().negate());
-      const hits = ray.intersectObjects(targetMeshes, false);
+      const hits = intersectVisibleSurfaces(ray, targetMeshes);
       if (hits.length > 0) {
         curvePts.push(hits[0].point.clone().addScaledVector(dir, 0.005));
       } else {
@@ -390,6 +392,7 @@ export function buildClinicalOverlay() {
   cacheClinicalOverlayDimensions();
   state.overlaysDirty = true;
   updateClinicalOverlays2D();
+  requestRender('clinical-overlay-build');
 }
 
 export function updateClinicalOverlays2D() {

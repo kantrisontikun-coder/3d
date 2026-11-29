@@ -5,6 +5,7 @@ import {
   rimLight,
   updateFloorStage,
   setProbeMarkerColor,
+  requestRender,
 } from './sceneManager.js';
 import {
   saveUserPrefs,
@@ -97,6 +98,7 @@ export function applyBackgroundStudio({ persist = true, cssOnly = false } = {}) 
     }
     if (rimLight) {
       rimLight.color.setHex(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
+      rimLight.intensity = state.lightingProfile === 'anime_mmd' ? 0.20 : 0.62;
     }
     const floorAccent = state.bgSyncLights ? theme.floorPrimary : 0xf43f5e;
     const floorKey = `${state.bgFloorStyle}:${floorAccent}:${theme.floorSecondary}`;
@@ -105,6 +107,7 @@ export function applyBackgroundStudio({ persist = true, cssOnly = false } = {}) 
       updateFloorStage(state.bgFloorStyle, floorAccent, theme.floorSecondary);
     }
     setProbeMarkerColor(state.bgSyncLights ? theme.rimColor : 0xf43f5e);
+    requestRender('bg-studio');
   }
 
   if (persist) {
