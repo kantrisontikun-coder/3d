@@ -334,7 +334,7 @@ function ensureDomLayers() {
   if (!svg) {
     svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     svg.id = 'feature-overlay-lines';
-    svg.className = 'feature-overlay-lines hidden';
+    svg.setAttribute('class', 'feature-overlay-lines hidden');
     svg.setAttribute('aria-hidden', 'true');
     document.body.appendChild(svg);
   }

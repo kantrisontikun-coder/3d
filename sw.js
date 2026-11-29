@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'anatomy3d-v2.0';
+const CACHE_VERSION = 'anatomy3d-v2.1';
 const APP_CACHE = `${CACHE_VERSION}-app`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -37,10 +37,16 @@ const APP_SHELL_URLS = [
   './js/ui/layerInspector.js',
   './js/ui/quizController.js',
   './js/ui/uiController.js',
+  './js/features/ankiExport.js',
+  './js/features/clinicalOverlay.js',
+  './js/features/matteClayMode.js',
   './js/features/profileSync.js',
   './js/features/pwaUpdater.js',
+  './js/features/quizEnhanced.js',
+  './js/features/studySnapshot.js',
   './js/features/tocNavigator.js',
   './js/features/workspaceLayout.js',
+  './js/features/zoneNotes.js',
 ];
 
 // Core Three.js 0.170.0 ES Modules & Draco decoders warmed opportunistically for airplane-mode readiness

@@ -2243,9 +2243,16 @@ html[data-perf="lite"] .glass-surface {
 }
 
 @media (max-width: 400px) {
+  #quiz-banner .banner-card {
+    max-height: 52dvh;
+    overflow-y: auto;
+  }
   .quiz-choices-grid {
     grid-template-columns: 1fr;
-    gap: 5px;
+    gap: 4px;
+  }
+  .quiz-choice-btn {
+    padding: 5px 8px;
   }
   .quiz-dir-btn {
     font-size: 9.5px;
