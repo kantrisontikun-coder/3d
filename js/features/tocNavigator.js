@@ -292,6 +292,10 @@ export function navigateToAnatomyZone(
     smoothCameraTo(resolved.cameraPos, resolved.cameraTarget, 500);
   }
 
+  if (typeof document !== 'undefined') {
+    document.getElementById('overlay-info-card')?.classList.add('hidden');
+  }
+
   showInfoCard(
     zoneId,
     {

@@ -1760,9 +1760,11 @@ html[data-perf="lite"] .glass-surface {
 /* =========================================================================
    7. IPAD LANDSCAPE & DESKTOP WORKSPACE SIDE-PANEL LAYOUT + SAFE AREA
    ========================================================================= */
-.top-header {
-  padding-left: calc(8px + env(safe-area-inset-left));
-  padding-right: calc(8px + env(safe-area-inset-right));
+@media (min-width: 401px) {
+  .top-header {
+    padding-left: calc(8px + env(safe-area-inset-left));
+    padding-right: calc(8px + env(safe-area-inset-right));
+  }
 }
 
 @media (min-width: 768px) and (orientation: landscape), (min-width: 900px) {
@@ -1817,7 +1819,6 @@ html[data-perf="lite"] .glass-surface {
     width: var(--side-panel-w);
     max-height: none;
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.80);
   }
 
   .atlas-drawer .atlas-list {
@@ -1835,7 +1836,6 @@ html[data-perf="lite"] .glass-surface {
     width: var(--side-panel-w);
     max-height: none;
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.82);
   }
 
   #saved-models-panel .saved-models-list {
@@ -1855,7 +1855,6 @@ html[data-perf="lite"] .glass-surface {
     width: var(--side-panel-w);
     max-height: none;
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.82);
   }
 
   #offset-panel #tab-layers-body {
@@ -1878,7 +1877,6 @@ html[data-perf="lite"] .glass-surface {
     width: var(--side-panel-w);
     max-height: calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.82);
   }
 
   /* Right Side-Panel: Anatomy Info Card */
@@ -1914,7 +1912,6 @@ html[data-perf="lite"] .glass-surface {
   #info-card .info-card-inner {
     max-height: 100%;
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.82);
   }
 
   #info-card .drag-handle {
@@ -1931,7 +1928,6 @@ html[data-perf="lite"] .glass-surface {
     width: var(--side-panel-w);
     max-height: calc(100dvh - 134px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
     border-radius: 20px;
-    background: rgba(12, 11, 16, 0.82);
   }
 
   #overlay-info-card .overlay-card-body {
@@ -2108,6 +2104,22 @@ html[data-perf="lite"] .glass-surface {
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
 }
+
+@media (max-width: 400px) {
+  .pwa-update-banner {
+    gap: 6px;
+    padding: 5px 8px 5px 10px;
+    top: calc(50px + env(safe-area-inset-top));
+  }
+  .pwa-update-text {
+    font-size: 10px;
+  }
+  .pwa-update-btn {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+}
+
 
 
 

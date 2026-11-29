@@ -113,20 +113,21 @@ self.addEventListener('message', (event) => {
   }
 });
 
-async function cacheFirstWithRevalidate(request, cacheName, { fallbackUrl = null } = {}) {
+async function cacheFirstWithRevalidate(event, request, cacheName, { fallbackUrl = null } = {}) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request, { ignoreVary: true });
 
   const networkPromise = fetch(request)
     .then((res) => {
       if (res && (res.ok || res.type === 'opaque')) {
-        cache.put(request, res.clone()).catch(() => null);
+        return cache.put(request, res.clone()).then(() => res).catch(() => res);
       }
       return res;
     })
     .catch(() => null);
 
   if (cached) {
+    event.waitUntil(networkPromise);
     return cached;
   }
 
@@ -154,7 +155,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin === self.location.origin) {
     const isNav = request.mode === 'navigate';
     event.respondWith(
-      cacheFirstWithRevalidate(request, APP_CACHE, {
+      cacheFirstWithRevalidate(event, request, APP_CACHE, {
         fallbackUrl: isNav ? './index.html' : null,
       })
     );
@@ -163,6 +164,6 @@ self.addEventListener('fetch', (event) => {
 
   // 2. Three.js 0.170.0 CDN modules, Draco WASM decoders & Google Fonts: Cache-First + background update
   if (RUNTIME_CACHE_HOSTS.has(url.hostname)) {
-    event.respondWith(cacheFirstWithRevalidate(request, RUNTIME_CACHE));
+    event.respondWith(cacheFirstWithRevalidate(event, request, RUNTIME_CACHE));
   }
 });
