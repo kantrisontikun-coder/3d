@@ -55,6 +55,7 @@
   <!-- Hidden File Inputs -->
   <input type="file" id="glb-input" accept=".glb,.gltf" class="hidden" />
   <input type="file" id="bg-image-input" accept="image/*" class="hidden" />
+  <input type="file" id="profile-json-input" accept=".json,application/json" class="hidden" />
 
   <!-- Top Single-Row Compact Glass Action Bar -->
   <header class="top-header">
@@ -254,6 +255,13 @@
       <div class="calib-btn-grid">
         <button id="btn-saved-upload" type="button" class="action-btn is-accent">+ เพิ่มไฟล์ .glb</button>
         <button id="btn-saved-demo" type="button" class="action-btn is-subtle">หุ่นตัวอย่าง</button>
+      </div>
+      <div class="profile-sync-box">
+        <div class="section-label"><span>ซิงก์การตั้งค่าข้ามเครื่อง (.json)</span></div>
+        <div class="profile-sync-actions">
+          <button id="btn-profile-export" type="button" class="action-btn is-subtle">ส่งออกการตั้งค่า (.json)</button>
+          <button id="btn-profile-import" type="button" class="action-btn">นำเข้าการตั้งค่า (.json)</button>
+        </div>
       </div>
     </div>
 

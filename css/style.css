@@ -1939,3 +1939,27 @@ html[data-perf="lite"] .glass-surface {
   }
 }
 
+/* =========================================================================
+   8. CROSS-DEVICE PROFILE SYNC (.JSON)
+   ========================================================================= */
+.profile-sync-box {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.profile-sync-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.profile-sync-actions .action-btn {
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 10.5px;
+}
+
+

@@ -377,6 +377,19 @@ export async function getAllCalibratedModelNames() {
   }
 }
 
+export async function getAllCalibrations() {
+  try {
+    const db = await openDB();
+    return await new Promise((resolve) => {
+      const req = db.transaction(STORE_CALIB, 'readonly').objectStore(STORE_CALIB).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function saveModelLayerOverrides(modelKey, overridesObj) {
   if (!modelKey) return;
   try {
@@ -418,6 +431,23 @@ export async function getModelLayerOverrides(modelKey) {
     });
   } catch {
     return null;
+  }
+}
+
+export async function getAllLayerOverrides() {
+  try {
+    const db = await openDB();
+    if (!db.objectStoreNames.contains(STORE_LAYER_OVERRIDES)) return [];
+    return await new Promise((resolve) => {
+      const req = db
+        .transaction(STORE_LAYER_OVERRIDES, 'readonly')
+        .objectStore(STORE_LAYER_OVERRIDES)
+        .getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -536,6 +566,27 @@ export async function recordZoneStudyResult(zoneId, isCorrect) {
     });
   } catch {
     return null;
+  }
+}
+
+export async function saveStudyStatRecord(zoneId, record) {
+  if (!zoneId || !record) return;
+  try {
+    const db = await openDB();
+    await new Promise((resolve) => {
+      const tx = db.transaction(STORE_STATS, 'readwrite');
+      tx.objectStore(STORE_STATS).put({
+        zoneId,
+        attempts: record.attempts || 0,
+        wrongCount: record.wrongCount || 0,
+        correctCount: record.correctCount || 0,
+        lastWrongAt: record.lastWrongAt || 0,
+      });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // ignore
   }
 }
 

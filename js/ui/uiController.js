@@ -18,6 +18,7 @@ import {
 } from '../engine/sceneManager.js';
 import {
   applyClothesXray,
+  recomputeMeshBuckets,
   loadCharacterFile,
   loadSavedRecord,
   loadDemoMannequin,
@@ -44,6 +45,7 @@ import { showInfoCard, hideInfoCard, initInfoCard, setBookmarkChangedHandler } f
 import { initQuizUI, handleQuizAttempt, setQuizActive, setQuizStatsUpdatedHandler } from './quizController.js';
 import { initAtlasPanel, renderAtlasList } from './atlasPanel.js';
 import { initLayerInspector, refreshLayerInspector } from './layerInspector.js';
+import { initProfileSync } from '../features/profileSync.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -844,4 +846,75 @@ export function bindUI() {
   initLayerInspector({ showToast });
   initBackgroundStudioUI();
   syncOverlayMenuUI();
+
+  initProfileSync({
+    showToast,
+    onProfileImported: async ({ merged, imported }) => {
+      const p = merged.preferences || {};
+      if (p.bgTheme) state.bgTheme = p.bgTheme;
+      if (p.bgPattern) state.bgPattern = p.bgPattern;
+      if (typeof p.bgPatternOpacity === 'number') state.bgPatternOpacity = p.bgPatternOpacity;
+      if (p.bgFloorStyle) state.bgFloorStyle = p.bgFloorStyle;
+      if (typeof p.bgSyncLights === 'boolean') state.bgSyncLights = p.bgSyncLights;
+      if (typeof p.bgCustomDim === 'number') state.bgCustomDim = p.bgCustomDim;
+      if (typeof p.bgCustomBlur === 'number') state.bgCustomBlur = p.bgCustomBlur;
+      if (p.perfMode) state.perfMode = p.perfMode;
+      if (typeof p.quizBestStreak === 'number') state.quizBestStreak = p.quizBestStreak;
+      if (typeof p.clothesOpacity === 'number') {
+        state.clothesOpacity = p.clothesOpacity;
+        const opSlider = document.getElementById('clothes-opacity-slider');
+        const opVal = document.getElementById('clothes-opacity-val');
+        const pct = Math.round(p.clothesOpacity * 100);
+        if (opSlider) opSlider.value = String(pct);
+        if (opVal) opVal.textContent = `${pct}%`;
+      }
+      if (typeof p.xrayHair === 'boolean') state.xrayHair = p.xrayHair;
+
+      applyPerformanceMode(state.perfMode);
+      applyBackgroundStudio({ persist: false });
+      syncBackgroundStudioUI();
+
+      // Re-apply calibration & layer overrides immediately if active model matches an imported profile
+      const activeKey = state.currentCalibKey || state.currentModelName;
+      if (activeKey && !state.currentModelIsDemo && getActiveModelGroup()) {
+        const importedCalib = imported.calibrations?.[activeKey] || imported.calibrations?.[state.currentModelName];
+        if (importedCalib) {
+          state.presetKey = importedCalib.presetKey || state.presetKey;
+          state.yOffset = importedCalib.yOffset ?? 0;
+          state.torsoScale = importedCalib.torsoScale ?? 1.0;
+          state.hasManualCalib = Boolean(importedCalib.hasManualCalib);
+          state.manualCalibMode = importedCalib.manualCalibMode || 'none';
+          state.manualPoints = { ...importedCalib.manualPoints };
+          computeBaseAnchors();
+          syncCalibrationSlidersUI();
+          refreshActiveOverlays();
+        }
+
+        const mergedLayerRec = merged.layerOverrides?.[activeKey] || merged.layerOverrides?.[state.currentModelName];
+        if (mergedLayerRec?.overrides) {
+          const ovMap = mergedLayerRec.overrides;
+          const validRoles = new Set(['outer', 'hair', 'inner', 'hidden']);
+          if (state.hasMultiMaterialSlots && state.materialSlotList.length > 1) {
+            for (const slot of state.materialSlotList) {
+              const v = slot.layerKey ? ovMap[slot.layerKey] : null;
+              if (validRoles.has(v)) state.materialOverrides.set(slot.material, v);
+            }
+          } else {
+            for (const mesh of state.allMeshes) {
+              const k = state.meshLayerKey.get(mesh.uuid);
+              const v = k ? ovMap[k] : null;
+              if (validRoles.has(v)) state.meshOverrides.set(mesh.uuid, v);
+            }
+          }
+          recomputeMeshBuckets();
+          refreshLayerInspector();
+        } else {
+          applyClothesXray();
+        }
+      }
+
+      renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
+      await refreshSavedModelsUI();
+    },
+  });
 }

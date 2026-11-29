@@ -156,6 +156,8 @@ function applyStoredPreferences() {
     state.perfMode = prefs.perfMode;
   }
   if (typeof prefs.quizBestStreak === 'number') state.quizBestStreak = prefs.quizBestStreak;
+  if (typeof prefs.clothesOpacity === 'number') state.clothesOpacity = prefs.clothesOpacity;
+  if (typeof prefs.xrayHair === 'boolean') state.xrayHair = prefs.xrayHair;
 }
 
 function startRenderLoop() {
