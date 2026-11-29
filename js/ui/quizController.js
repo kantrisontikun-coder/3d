@@ -2,21 +2,44 @@ import { state } from '../state.js';
 import { ANATOMY_ZONES, QUIZ_CATEGORIES, QUIZ_POOL } from '../data/anatomyZones.js';
 import { CLINICAL_VIGNETTES } from '../data/clinicalVignettes.js';
 import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
-import { placeSurfaceMarker, smoothCameraTo, hintPinGroup } from '../engine/sceneManager.js';
+import {
+  placeSurfaceMarker,
+  smoothCameraTo,
+  hintPinGroup,
+  getActiveModelGroup,
+} from '../engine/sceneManager.js';
 import { saveUserPrefs, recordZoneStudyResult } from '../storage/modelStore.js';
 import { showInfoCard, hideInfoCard } from './infoCard.js';
+import {
+  CLINICAL_QUIZ_TARGETS,
+  evaluateFindOnModelAttempt,
+  buildPointToNameChoices,
+  buildWeakSpotZoneIds,
+  updateZoneMasteryStat,
+} from '../features/quizEnhanced.js';
 
 let lastTappedQuizZone = null;
 let lastTappedQuizResult = null;
 let quizNextTimer = null;
 let onStatsUpdatedCb = null;
+let pointToNameLocked = false;
 
 export function setQuizStatsUpdatedHandler(fn) {
   onStatsUpdatedCb = fn;
 }
 
 export function initQuizUI({ showToast }) {
-  // Quiz mode type toggle (direct / vignette / weak)
+  // Bidirectional direction toggle: Find on Model (Name->Point) vs Point-to-Name (Pin->4 Choices)
+  document.querySelectorAll('[data-quiz-direction]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.quizDirection = btn.dataset.quizDirection;
+      updateQuizDirectionButtons();
+      pickNextQuizQuestion(showToast);
+    });
+  });
+  updateQuizDirectionButtons();
+
+  // Quiz source filter toggle (direct / vignette / weak)
   document.querySelectorAll('[data-quiz-type]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.quizType = btn.dataset.quizType;
@@ -61,7 +84,7 @@ export function initQuizUI({ showToast }) {
     const fb = document.getElementById('quiz-feedback');
     if (fb && zData) {
       const reason = state.quizTarget.reasoning ? ` — ${state.quizTarget.reasoning}` : '';
-      fb.textContent = `เฉลย: "${zData.th}"${reason}`;
+      fb.textContent = `เฉลย: "${zData.th}" (${zData.en})${reason}`;
       fb.className = 'quiz-feedback is-hint';
     }
     showToast('แสดงตำแหน่งเฉลยบนหุ่นแล้ว');
@@ -70,7 +93,24 @@ export function initQuizUI({ showToast }) {
   document.getElementById('btn-quiz-detail')?.addEventListener('click', () => {
     if (lastTappedQuizZone && lastTappedQuizResult) {
       showInfoCard(lastTappedQuizZone, lastTappedQuizResult, 'จากโหมดควิซ');
+    } else if (state.quizTarget && ANATOMY_ZONES[state.quizTarget.zone]) {
+      const resolved = resolveZone3DPoint(state.quizTarget.zone);
+      showInfoCard(
+        state.quizTarget.zone,
+        {
+          zone: state.quizTarget.zone,
+          orientText: resolved?.orientText || 'ด้านหน้า',
+          sideLabel: resolved?.sideLabel || 'แนวกึ่งกลาง',
+        },
+        'จากโหมดควิซ'
+      );
     }
+  });
+}
+
+function updateQuizDirectionButtons() {
+  document.querySelectorAll('[data-quiz-direction]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.quizDirection === state.quizDirection);
   });
 }
 
@@ -104,40 +144,49 @@ export function updateQuizStatsUI() {
 
 function getCandidatePool(showToast = null) {
   if (state.quizType === 'weak') {
+    const weakZoneIds = buildWeakSpotZoneIds(state.studyStats, ANATOMY_ZONES, state.quizCategory);
     const weakEntries = [];
-    for (const [zoneId, st] of state.studyStats.entries()) {
-      if (st.wrongCount > 0 && ANATOMY_ZONES[zoneId]) {
-        // Prefer clinical vignette if available for that zone, else direct pool, else synthesize from zone
-        const vig = CLINICAL_VIGNETTES.find((v) => v.zone === zoneId);
-        const dir = QUIZ_POOL.find((q) => q.zone === zoneId);
-        const item = vig
-          ? { zone: zoneId, cat: vig.cat, ask: vig.stem, reasoning: vig.reasoning, isVignette: true }
+    for (const zoneId of weakZoneIds) {
+      const st = state.studyStats.get(zoneId);
+      const vig = CLINICAL_VIGNETTES.find((v) => v.zone === zoneId);
+      const dir = QUIZ_POOL.find((q) => q.zone === zoneId);
+      const clin = CLINICAL_QUIZ_TARGETS.find((c) => c.zone === zoneId);
+      const item = (state.quizDirection === 'find_on_model' && vig)
+        ? { zone: zoneId, cat: vig.cat, ask: vig.stem, reasoning: vig.reasoning, isVignette: true }
+        : clin
+          ? { zone: zoneId, cat: clin.cat, ask: clin.ask, radius: clin.radius, isVignette: false }
           : dir
             ? { ...dir, isVignette: false }
-            : { zone: zoneId, cat: 'all', ask: `${ANATOMY_ZONES[zoneId].th} (${ANATOMY_ZONES[zoneId].en})`, isVignette: false };
-        // Weight by wrongCount
-        for (let w = 0; w < Math.min(5, st.wrongCount); w++) {
-          weakEntries.push(item);
-        }
-      }
+            : { zone: zoneId, cat: ANATOMY_ZONES[zoneId].cat, ask: `${ANATOMY_ZONES[zoneId].th} (${ANATOMY_ZONES[zoneId].en})`, isVignette: false };
+
+      const weight = Math.max(1, Math.min(4, st?.wrongCount || 1));
+      for (let w = 0; w < weight; w++) weakEntries.push(item);
     }
+
     if (weakEntries.length > 0) {
       return weakEntries;
     }
     if (showToast) {
-      showToast('ยังไม่มีสถิติจุดที่ตอบผิด — สลับไปโหมดเคสจำลองให้ชั่วคราว');
+      showToast('ยังไม่มีสถิติจุดที่ตอบผิด — สลับไปโหมดรวมให้ชั่วคราว');
     }
   }
 
-  const baseSource = state.quizType === 'vignette'
-    ? CLINICAL_VIGNETTES.map((v) => ({
+  let baseSource;
+  if (state.quizType === 'vignette' && state.quizDirection === 'find_on_model') {
+    baseSource = CLINICAL_VIGNETTES.map((v) => ({
       zone: v.zone,
       cat: v.cat,
       ask: v.stem,
       reasoning: v.reasoning,
       isVignette: true,
-    }))
-    : QUIZ_POOL.map((q) => ({ ...q, isVignette: false }));
+    }));
+  } else {
+    const combinedDirect = [
+      ...QUIZ_POOL.map((q) => ({ ...q, isVignette: false })),
+      ...CLINICAL_QUIZ_TARGETS.map((c) => ({ ...c, isVignette: false })),
+    ];
+    baseSource = combinedDirect;
+  }
 
   const filtered = state.quizCategory === 'all'
     ? baseSource
@@ -146,11 +195,96 @@ function getCandidatePool(showToast = null) {
   return filtered.length > 0 ? filtered : baseSource;
 }
 
+function recordAttemptStat(targetZoneId, isCorrect) {
+  const prevStat = state.studyStats.get(targetZoneId);
+  const nextStat = updateZoneMasteryStat(prevStat, targetZoneId, isCorrect, Date.now());
+  state.studyStats.set(targetZoneId, nextStat);
+  if (onStatsUpdatedCb) onStatsUpdatedCb();
+
+  recordZoneStudyResult(targetZoneId, isCorrect).then((updated) => {
+    if (updated) {
+      state.studyStats.set(targetZoneId, updated);
+    }
+  });
+}
+
+function renderPointToNameChoices(targetZoneId, showToast) {
+  const grid = document.getElementById('quiz-choices-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+
+  const choices = buildPointToNameChoices(targetZoneId, ANATOMY_ZONES, 4);
+  pointToNameLocked = false;
+
+  choices.forEach((opt) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'quiz-choice-btn';
+    btn.dataset.zoneId = opt.zoneId;
+    btn.innerHTML = `<span class="quiz-choice-th">${opt.th}</span><span class="quiz-choice-en">${opt.en}</span>`;
+
+    btn.addEventListener('click', () => {
+      if (pointToNameLocked || !state.quizMode || !state.quizTarget) return;
+      pointToNameLocked = true;
+
+      state.quizAttempts += 1;
+      const isCorrect = opt.isCorrect;
+      recordAttemptStat(targetZoneId, isCorrect);
+
+      document.getElementById('btn-quiz-detail')?.classList.remove('hidden');
+      const fb = document.getElementById('quiz-feedback');
+
+      grid.querySelectorAll('.quiz-choice-btn').forEach((b) => {
+        b.disabled = true;
+        if (b.dataset.zoneId === targetZoneId) b.classList.add('is-correct');
+        else if (b === btn && !isCorrect) b.classList.add('is-wrong');
+      });
+
+      if (isCorrect) {
+        state.quizScore += 1;
+        state.quizHits += 1;
+        state.quizStreak += 1;
+        if (state.quizStreak > state.quizBestStreak) {
+          state.quizBestStreak = state.quizStreak;
+          saveUserPrefs({ quizBestStreak: state.quizBestStreak });
+        }
+        updateQuizStatsUI();
+        if (fb) {
+          fb.textContent = `ถูกต้อง! "${opt.th}" (${opt.en})`;
+          fb.className = 'quiz-feedback is-correct';
+        }
+        if (showToast) showToast('ถูกต้อง! +1 คะแนน');
+        clearTimeout(quizNextTimer);
+        quizNextTimer = setTimeout(() => {
+          if (state.quizMode) pickNextQuizQuestion(showToast);
+        }, 1250);
+      } else {
+        state.quizStreak = 0;
+        updateQuizStatsUI();
+        const ans = ANATOMY_ZONES[targetZoneId];
+        if (fb && ans) {
+          fb.textContent = `เฉลยคือ "${ans.th}" (${ans.en}) — กด "ดูข้อมูล" เพื่อทบทวน`;
+          fb.className = 'quiz-feedback is-wrong';
+        }
+        clearTimeout(quizNextTimer);
+        quizNextTimer = setTimeout(() => {
+          if (state.quizMode) pickNextQuizQuestion(showToast);
+        }, 2300);
+      }
+    });
+
+    grid.appendChild(btn);
+  });
+
+  grid.classList.remove('hidden');
+}
+
 export function pickNextQuizQuestion(showToast = null) {
   clearTimeout(quizNextTimer);
   if (hintPinGroup) hintPinGroup.visible = false;
   lastTappedQuizZone = null;
   lastTappedQuizResult = null;
+  pointToNameLocked = false;
   document.getElementById('btn-quiz-detail')?.classList.add('hidden');
 
   const activePool = getCandidatePool(showToast);
@@ -163,19 +297,52 @@ export function pickNextQuizQuestion(showToast = null) {
 
   state.quizTarget = next;
   const promptEl = document.getElementById('quiz-prompt');
-  if (promptEl) {
-    promptEl.textContent = next.isVignette ? next.ask : `ลองจิ้ม: ${next.ask}`;
-  }
-
+  const choicesGrid = document.getElementById('quiz-choices-grid');
   const fb = document.getElementById('quiz-feedback');
-  if (fb) {
-    fb.textContent = 'แตะบนตัวโมเดลเพื่อตอบ (หมุนดูหน้า-หลังได้)';
-    fb.className = 'quiz-feedback';
+  const hintBtn = document.getElementById('btn-quiz-hint');
+
+  if (state.quizDirection === 'point_to_name') {
+    if (hintBtn) hintBtn.classList.add('hidden');
+    if (getActiveModelGroup()) {
+      const resolved = resolveZone3DPoint(next.zone);
+      if (resolved) {
+        placeSurfaceMarker(resolved.point, resolved.normal);
+        smoothCameraTo(resolved.cameraPos, resolved.cameraTarget, 460);
+      }
+    }
+    if (promptEl) {
+      promptEl.textContent = 'ตำแหน่งที่ปักหมุดบนหุ่นนี้ คือโซน/โครงสร้างใด?';
+    }
+    renderPointToNameChoices(next.zone, showToast);
+    if (fb) {
+      fb.textContent = 'หมุนดูตำแหน่งหมุดแล้วเลือกคำตอบที่ถูกต้อง';
+      fb.className = 'quiz-feedback';
+    }
+  } else {
+    if (hintBtn) hintBtn.classList.remove('hidden');
+    if (choicesGrid) {
+      choicesGrid.classList.add('hidden');
+      choicesGrid.innerHTML = '';
+    }
+    if (promptEl) {
+      promptEl.textContent = next.isVignette ? next.ask : `หาจุดบนหุ่น: ${next.ask}`;
+    }
+    if (fb) {
+      fb.textContent = 'หมุนหุ่นแล้วแตะตำแหน่งที่ถูกต้องบนตัวโมเดล';
+      fb.className = 'quiz-feedback';
+    }
   }
 }
 
-export function handleQuizAttempt(tappedResult, showToast) {
+export function handleQuizAttempt(tappedResult, showToast, tappedPoint = null) {
   if (!state.quizMode || !state.quizTarget) return false;
+
+  // In Point-to-Name mode, answers are selected from the 4-choice buttons
+  if (state.quizDirection === 'point_to_name') {
+    if (showToast) showToast('โหมดชี้จุด → ทายชื่อ: กดเลือกคำตอบจากตัวเลือกด้านบน');
+    return true;
+  }
+
   const tappedData = ANATOMY_ZONES[tappedResult.zone];
   if (!tappedData) return false;
 
@@ -185,33 +352,19 @@ export function handleQuizAttempt(tappedResult, showToast) {
 
   state.quizAttempts += 1;
   const fb = document.getElementById('quiz-feedback');
-  const isCorrect = tappedResult.zone === state.quizTarget.zone;
   const targetZoneId = state.quizTarget.zone;
+  const resolvedTarget = resolveZone3DPoint(targetZoneId);
 
-  // Synchronous optimistic stats update so Weak Spots filter/tab reflects immediately
-  const prevStat = state.studyStats.get(targetZoneId) || {
-    zoneId: targetZoneId,
-    attempts: 0,
-    wrongCount: 0,
-    correctCount: 0,
-    lastWrongAt: 0,
-  };
-  const nextStat = {
-    ...prevStat,
-    attempts: prevStat.attempts + 1,
-    wrongCount: prevStat.wrongCount + (isCorrect ? 0 : 1),
-    correctCount: prevStat.correctCount + (isCorrect ? 1 : 0),
-    lastWrongAt: isCorrect ? prevStat.lastWrongAt : Date.now(),
-  };
-  state.studyStats.set(targetZoneId, nextStat);
-  if (onStatsUpdatedCb) onStatsUpdatedCb();
-
-  // Persist per-zone study stats to IndexedDB
-  recordZoneStudyResult(targetZoneId, isCorrect).then((updated) => {
-    if (updated) {
-      state.studyStats.set(targetZoneId, updated);
-    }
+  const evalRes = evaluateFindOnModelAttempt({
+    targetZoneId,
+    tappedZoneId: tappedResult.zone,
+    targetPoint: resolvedTarget?.point || null,
+    tappedPoint,
+    toleranceRadius: state.quizTarget.radius || 0.075,
   });
+
+  const isCorrect = evalRes.isCorrect;
+  recordAttemptStat(targetZoneId, isCorrect);
 
   if (isCorrect) {
     state.quizScore += 1;
@@ -222,23 +375,32 @@ export function handleQuizAttempt(tappedResult, showToast) {
       saveUserPrefs({ quizBestStreak: state.quizBestStreak });
     }
     updateQuizStatsUI();
+    const targetData = ANATOMY_ZONES[targetZoneId] || tappedData;
     if (fb) {
       const reason = state.quizTarget.reasoning ? ` • ${state.quizTarget.reasoning}` : '';
-      fb.textContent = `ถูกต้อง! "${tappedData.th}"${reason}`;
+      fb.textContent = `ถูกต้อง! "${targetData.th}"${reason}`;
       fb.className = 'quiz-feedback is-correct';
     }
-    showToast('ถูกต้อง! +1 คะแนน');
+    if (showToast) showToast('ถูกต้อง! +1 คะแนน');
     clearTimeout(quizNextTimer);
     quizNextTimer = setTimeout(() => {
-      if (state.quizMode) pickNextQuizQuestion();
+      if (state.quizMode) pickNextQuizQuestion(showToast);
     }, state.quizTarget.isVignette ? 2100 : 1350);
   } else {
     state.quizStreak = 0;
     updateQuizStatsUI();
+    const targetData = ANATOMY_ZONES[targetZoneId];
+    // Immediately place green hint pin at the exact correct spot and smoothly zoom to show it
+    if (resolvedTarget) {
+      placeSurfaceMarker(resolvedTarget.point, resolvedTarget.normal, { isHint: true });
+      smoothCameraTo(resolvedTarget.cameraPos, resolvedTarget.cameraTarget, 480);
+    }
     if (fb) {
-      fb.textContent = `ยังไม่ใช่ — จุดที่จิ้มคือ "${tappedData.th}" ลองใหม่หรือกดดูเฉลย`;
+      const targetName = targetData ? targetData.th : targetZoneId;
+      fb.textContent = `ยังไม่ใช่ (แตะโดน "${tappedData.th}") — หมุดสีเขียวคือเฉลย "${targetName}"`;
       fb.className = 'quiz-feedback is-wrong';
     }
+    if (showToast) showToast('ปักหมุดสีเขียวแสดงตำแหน่งเฉลยแล้ว');
   }
   return true;
 }

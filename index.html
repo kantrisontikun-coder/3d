@@ -120,6 +120,20 @@
       <button type="button" class="seg-btn" data-overlay-mode="dermatomes_pro">Dermatomes</button>
       <button type="button" class="seg-btn" data-overlay-mode="exam">ตรวจร่างกาย (15)</button>
       <button type="button" class="seg-btn" data-overlay-mode="referred">ปวดร้าว (6 ระบบ)</button>
+      <button type="button" class="seg-btn" data-overlay-mode="heatmap" style="grid-column:1 / -1">แผนที่จุดอ่อน (Mastery Heatmap)</button>
+    </div>
+
+    <div id="heatmap-legend-bar" class="heatmap-legend hidden">
+      <div class="section-label" style="margin-bottom:2px">
+        <span>ระดับความแม่นยำ (Mastery)</span>
+        <span id="heatmap-summary-text" class="mono-val">0/55</span>
+      </div>
+      <div class="heatmap-legend-row">
+        <span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>≥80% แม่น</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span>50–79%</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>&lt;50% อ่อน</span>
+        <span class="legend-item"><span class="legend-dot" style="background:#71717a"></span>ยังไม่ทำ</span>
+      </div>
     </div>
 
     <div id="abdomen-style-bar" class="hidden">
@@ -207,13 +221,18 @@
         </div>
       </div>
 
+      <div id="quiz-direction-bar" class="quiz-direction-bar">
+        <button type="button" class="quiz-dir-btn is-active" data-quiz-direction="find_on_model">หาจุดบนหุ่น (Find on Model)</button>
+        <button type="button" class="quiz-dir-btn" data-quiz-direction="point_to_name">ชี้จุด → ทายชื่อ</button>
+      </div>
       <div id="quiz-type-bar" class="quiz-type-bar">
-        <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">ทายจุดตรง</button>
+        <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">จุดตรง + คลินิก</button>
         <button type="button" class="quiz-type-btn" data-quiz-type="vignette">เคสผู้ป่วย</button>
-        <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดผิด</button>
+        <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดผิดบ่อย</button>
       </div>
       <div id="quiz-cat-bar" class="quiz-cats"></div>
       <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
+      <div id="quiz-choices-grid" class="quiz-choices-grid hidden"></div>
 
       <div class="quiz-footer">
         <span id="quiz-feedback" class="quiz-feedback">แตะบนตัวโมเดลเพื่อตอบ</span>

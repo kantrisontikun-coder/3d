@@ -550,13 +550,16 @@ export async function recordZoneStudyResult(zoneId, isCorrect) {
           wrongCount: 0,
           correctCount: 0,
           lastWrongAt: 0,
+          lastSeen: 0,
         };
+        const nowTs = Date.now();
         cur.attempts += 1;
+        cur.lastSeen = nowTs;
         if (isCorrect) {
           cur.correctCount += 1;
         } else {
           cur.wrongCount += 1;
-          cur.lastWrongAt = Date.now();
+          cur.lastWrongAt = nowTs;
         }
         updated = cur;
         store.put(cur);
@@ -581,6 +584,7 @@ export async function saveStudyStatRecord(zoneId, record) {
         wrongCount: record.wrongCount || 0,
         correctCount: record.correctCount || 0,
         lastWrongAt: record.lastWrongAt || 0,
+        lastSeen: record.lastSeen || 0,
       });
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();

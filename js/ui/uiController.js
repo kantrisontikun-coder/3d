@@ -14,8 +14,11 @@ import {
   getActiveModelGroup,
   setCameraPreset,
   applyPerformanceMode,
+  placeSurfaceMarker,
+  smoothCameraTo,
   requestRender,
 } from '../engine/sceneManager.js';
+import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
 import {
   applyClothesXray,
   recomputeMeshBuckets,
@@ -52,7 +55,12 @@ import {
   rebuildFeatureOverlays,
   clearFeatureOverlays,
   setFeatureOverlaySelectHandler,
+  registerHeatmapLayerBuilder,
 } from '../features/clinicalOverlay.js';
+import {
+  createMasteryHeatmapBuilder,
+  summarizeMasteryHeatmap,
+} from '../features/quizEnhanced.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -184,6 +192,16 @@ export function syncOverlayMenuUI() {
     btn.classList.toggle('is-active', btn.dataset.overlayMode === mode);
   });
 
+  document.getElementById('heatmap-legend-bar')?.classList.toggle('hidden', mode !== 'heatmap');
+  if (mode === 'heatmap') {
+    const sumEl = document.getElementById('heatmap-summary-text');
+    if (sumEl) {
+      const { counts } = summarizeMasteryHeatmap(state.studyStats);
+      const done = counts.mastered + counts.learning + counts.weak;
+      const total = done + counts.unseen;
+      sumEl.textContent = `ทำแล้ว ${done}/${total} • อ่อน ${counts.weak}`;
+    }
+  }
   document.getElementById('abdomen-style-bar')?.classList.toggle('hidden', mode !== 'abdomen9');
   document.getElementById('exam-filter-bar')?.classList.toggle('hidden', mode !== 'exam');
   document.getElementById('referred-organ-bar')?.classList.toggle('hidden', mode !== 'referred');
@@ -625,9 +643,9 @@ export function syncBackgroundStudioUI() {
   }
 }
 
-export function handleInspectionResult(result, depthBadge) {
+export function handleInspectionResult(result, depthBadge, hitPoint = null) {
   if (state.quizMode) {
-    handleQuizAttempt(result, showToast);
+    handleQuizAttempt(result, showToast, hitPoint);
     return;
   }
   hideOverlayInfoCard();
@@ -983,8 +1001,22 @@ export function bindUI() {
   setBookmarkChangedHandler(() => {
     renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
   });
+  registerHeatmapLayerBuilder(
+    createMasteryHeatmapBuilder({
+      getStudyStats: () => state.studyStats,
+      resolveZone3DPoint,
+      placeSurfaceMarker,
+      smoothCameraTo,
+      showInfoCard,
+      showToast,
+    })
+  );
   setQuizStatsUpdatedHandler(() => {
     renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
+    if (state.overlayMode === 'heatmap') {
+      syncOverlayMenuUI();
+      rebuildFeatureOverlays();
+    }
   });
   initQuizUI({ showToast });
   initAtlasPanel({ onClosePanels: () => closeAllDrawers(), showToast });

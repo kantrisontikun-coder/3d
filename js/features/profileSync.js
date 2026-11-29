@@ -149,7 +149,8 @@ function sanitizeQuizStats(raw) {
     const wrongCount = Math.max(0, Math.floor(Number(rec.wrongCount) || 0));
     const correctCount = Math.max(0, Math.floor(Number(rec.correctCount) || 0));
     const lastWrongAt = Math.max(0, Math.floor(Number(rec.lastWrongAt) || 0));
-    out[zoneId] = { attempts, wrongCount, correctCount, lastWrongAt };
+    const lastSeen = Math.max(0, Math.floor(Number(rec.lastSeen) || 0));
+    out[zoneId] = { attempts, wrongCount, correctCount, lastWrongAt, lastSeen };
   }
   return out;
 }
@@ -360,6 +361,7 @@ export function mergeProfileData(existing = {}, incoming = {}) {
         correctCount: Math.max(prev.correctCount || 0, rec.correctCount || 0),
         wrongCount: Math.max(prev.wrongCount || 0, rec.wrongCount || 0),
         lastWrongAt: Math.max(prev.lastWrongAt || 0, rec.lastWrongAt || 0),
+        lastSeen: Math.max(prev.lastSeen || 0, rec.lastSeen || 0),
       };
     }
     importedStatsCount++;
@@ -459,6 +461,7 @@ async function readCurrentDeviceSnapshot() {
       wrongCount: rec.wrongCount || 0,
       correctCount: rec.correctCount || 0,
       lastWrongAt: rec.lastWrongAt || 0,
+      lastSeen: rec.lastSeen || 0,
     };
   }
 

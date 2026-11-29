@@ -146,7 +146,7 @@ function onPointerUp(e) {
   const depthText = result?.usedSkinWeight
     ? `${pick.depthBadge} • Skin Weight ✓`
     : pick.depthBadge;
-  handleInspectionResult(result, depthText);
+  handleInspectionResult(result, depthText, pick.hit.point);
 }
 
 function applyStoredPreferences() {

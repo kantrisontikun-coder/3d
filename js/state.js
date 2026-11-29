@@ -17,6 +17,7 @@ export const state = {
   clinicalLandmarkFilter: 'all', // 'all' | 'cardiac' | 'pulse' | 'procedure'
 
   // Quiz & Study state
+  quizDirection: 'find_on_model', // 'find_on_model' | 'point_to_name'
   quizType: 'direct', // 'direct' | 'vignette' | 'weak'
   quizCategory: 'all',
   quizScore: 0,

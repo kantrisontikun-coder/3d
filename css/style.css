@@ -2149,6 +2149,111 @@ html[data-perf="lite"] .glass-surface {
   gap: 7px;
 }
 
+/* =========================================================================
+   12. BIDIRECTIONAL QUIZ & MASTERY HEATMAP LEGEND
+   ========================================================================= */
+.quiz-direction-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin-bottom: 5px;
+}
+
+.quiz-dir-btn {
+  padding: 5px 6px;
+  border-radius: 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.quiz-dir-btn.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+}
+
+.quiz-choices-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.quiz-choice-btn {
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: all 0.14s ease;
+}
+
+.quiz-choice-btn:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.quiz-choice-btn.is-correct {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.65);
+}
+
+.quiz-choice-btn.is-wrong {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.65);
+}
+
+.quiz-choice-th {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  line-height: 1.28;
+}
+
+.quiz-choice-en {
+  font-size: 9.5px;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.heatmap-legend {
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.heatmap-legend-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  font-size: 10px;
+  color: #d4d4d8;
+}
+
+@media (max-width: 400px) {
+  .quiz-choices-grid {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+  .quiz-dir-btn {
+    font-size: 9.5px;
+    padding: 5px 4px;
+  }
+}
+
+
 
 
 
