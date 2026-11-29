@@ -534,6 +534,8 @@ export async function refreshSavedModelsUI() {
 
     btn.addEventListener('click', async () => {
       closeAllDrawers();
+      if (isSketchModeActive()) setSketchMode(false, { notify: false });
+      if (state.quizMode) setQuizActive(false);
       cancelLandmarkWizard(false);
       cancelPinRelocate(false);
       disableMatteClayMode({ rerender: false });
@@ -779,6 +781,8 @@ export function bindUI() {
 
   const runDemo = () => {
     closeAllDrawers();
+    if (isSketchModeActive()) setSketchMode(false, { notify: false });
+    if (state.quizMode) setQuizActive(false);
     cancelLandmarkWizard(false);
     cancelPinRelocate(false);
     disableMatteClayMode({ rerender: false });
@@ -802,6 +806,8 @@ export function bindUI() {
         }
       }
       closeAllDrawers();
+      if (isSketchModeActive()) setSketchMode(false, { notify: false });
+      if (state.quizMode) setQuizActive(false);
       cancelLandmarkWizard(false);
       cancelPinRelocate(false);
       disableMatteClayMode({ rerender: false });
@@ -935,6 +941,7 @@ export function bindUI() {
 
   // Top Bar: Quiz Mode
   document.getElementById('btn-quiz')?.addEventListener('click', () => {
+    if (isSketchModeActive()) setSketchMode(false, { notify: false });
     if (state.manualCalibStep > 0) cancelManualCalibration(null);
     cancelLandmarkWizard(false);
     cancelPinRelocate(false);
@@ -1028,6 +1035,7 @@ export function bindUI() {
     closeAllDrawers();
     hideInfoCard();
     hideOverlayInfoCard();
+    if (isSketchModeActive()) setSketchMode(false, { notify: false });
     cancelLandmarkWizard(false);
     cancelPinRelocate(false);
     if (state.manualCalibStep > 0) cancelManualCalibration(null);

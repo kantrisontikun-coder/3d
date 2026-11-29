@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'anatomy3d-v2.2';
+const CACHE_VERSION = 'anatomy3d-v3.0';
 const APP_CACHE = `${CACHE_VERSION}-app`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -37,7 +37,9 @@ const APP_SHELL_URLS = [
   './js/ui/layerInspector.js',
   './js/ui/quizController.js',
   './js/ui/uiController.js',
+  './js/features/anatomicalPlanes.js',
   './js/features/ankiExport.js',
+  './js/features/bellRingerExam.js',
   './js/features/clinicalOverlay.js',
   './js/features/landmarkWizard.js',
   './js/features/matteClayMode.js',
@@ -46,6 +48,9 @@ const APP_SHELL_URLS = [
   './js/features/profileSync.js',
   './js/features/pwaUpdater.js',
   './js/features/quizEnhanced.js',
+  './js/features/referredPain.js',
+  './js/features/sketchOverlay.js',
+  './js/features/studyHelpers.js',
   './js/features/studySnapshot.js',
   './js/features/tocNavigator.js',
   './js/features/workspaceLayout.js',
