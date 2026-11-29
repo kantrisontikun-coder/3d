@@ -1,11 +1,12 @@
 {
+  "id": "./",
   "name": "Surface Anatomy Probe 3D",
   "short_name": "Anatomy 3D",
-  "description": "เว็บแอปสำรวจกายวิภาคพื้นผิว 55 โซน พร้อมแผนที่ตรวจร่างกาย ปวดร้าว Dermatomes ควิซเคสผู้ป่วย และ Export Anki",
+  "description": "เว็บแอปสำรวจกายวิภาคพื้นผิว 55 โซน รองรับ iPad แนวนอน ซิงก์โปรไฟล์ .json และใช้งานออฟไลน์เต็มรูปแบบ",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
+  "orientation": "any",
   "background_color": "#09090d",
   "theme_color": "#09090d",
   "icons": [

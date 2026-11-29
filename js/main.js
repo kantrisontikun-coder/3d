@@ -51,6 +51,7 @@ import {
   hideOverlayInfoCard,
 } from './ui/uiController.js';
 import { initWorkspaceLayout } from './features/workspaceLayout.js';
+import { initPwaUpdater } from './features/pwaUpdater.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -183,15 +184,6 @@ function animate(now) {
   }
 }
 
-async function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-  try {
-    await navigator.serviceWorker.register('./sw.js');
-  } catch (err) {
-    console.warn('Service Worker registration skipped:', err);
-  }
-}
-
 async function bootstrap() {
   applyStoredPreferences();
   setRequestRenderCallback(startRenderLoop);
@@ -245,7 +237,7 @@ async function bootstrap() {
   });
 
   startRenderLoop();
-  registerServiceWorker();
+  initPwaUpdater({ showToast });
 
   // Auto-load most recently used GLB model via lightweight metadata list first
   const list = await refreshSavedModelsUI();
