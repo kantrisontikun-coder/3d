@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { state } from './state.js';
 import {
   initScene,
+  scene,
+  camera,
   renderer,
+  clearGroupDeep,
   stepScene,
   requestRender,
   setRequestRenderCallback,
@@ -78,6 +81,11 @@ import {
   isPinRelocateActive,
   handlePinRelocateTap,
 } from './features/pinOverrides.js';
+import {
+  configureAnatomicalPlanesRuntime,
+  updateOrientationGizmo,
+  resetAnatomicalPlanesOnModelChange,
+} from './features/anatomicalPlanes.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -216,6 +224,7 @@ function animate(now) {
   updateLandmarks2D();
   updateFeatureOverlays2D();
   updateClinicalOverlays2D();
+  updateOrientationGizmo();
   if (needsMoreFrames) {
     startRenderLoop();
   }
@@ -252,6 +261,14 @@ async function bootstrap() {
   });
   configurePinOverrideRuntime({ THREE, getActiveModelGroup });
   registerPinOverrideResolver(resolveOverriddenZone3DPoint);
+  configureAnatomicalPlanesRuntime({
+    THREE,
+    scene,
+    camera,
+    clearGroupDeep,
+    getActiveModelGroup,
+    requestRender,
+  });
   registerReferredPainLayerBuilder(
     createReferredPainLayerBuilder({
       THREE,
@@ -316,6 +333,7 @@ async function bootstrap() {
         refreshLayerInspector();
         refreshSavedModelsUI();
         refreshActiveOverlays();
+        resetAnatomicalPlanesOnModelChange();
       },
     });
   }

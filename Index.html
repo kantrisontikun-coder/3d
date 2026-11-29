@@ -194,7 +194,30 @@
         </div>
       </div>
     </div>
+
+    <div class="planes-section">
+      <div class="section-label"><span>ระนาบตัดกายวิภาค 3 แกน (Anatomical Planes)</span></div>
+      <div class="seg-grid cols-3">
+        <button type="button" class="seg-btn plane-btn is-sagittal" data-anat-plane="sagittal">Sagittal</button>
+        <button type="button" class="seg-btn plane-btn is-coronal" data-anat-plane="coronal">Coronal</button>
+        <button type="button" class="seg-btn plane-btn is-transverse" data-anat-plane="transverse">Transverse</button>
+      </div>
+      <div id="transverse-slider-wrap" class="transverse-slider-wrap hidden">
+        <div class="section-label" style="margin-bottom:2px">
+          <span>ระดับตัดขวาง (Axial)</span>
+          <span id="transverse-level-label" class="mono-val">ระดับสะดือ</span>
+        </div>
+        <input id="transverse-y-slider" type="range" min="0" max="100" step="1" value="52" class="range-input" />
+      </div>
+      <button id="btn-toggle-gizmo" type="button" class="toggle-row">
+        <span>เข็มทิศกายวิภาค (Sup / Ant / Lat)</span>
+        <span id="gizmo-pill-indicator" class="toggle-pill is-on">เปิด</span>
+      </button>
+    </div>
   </section>
+
+  <!-- Live 3D Anatomical Orientation Gizmo (pointer-events: none) -->
+  <div id="orientation-gizmo" class="orientation-gizmo glass-surface" aria-hidden="true"></div>
 
   <!-- Manual Calibration Banner (2-Tap / 4-Tap) -->
   <div id="calib-banner" class="floating-banner hidden">

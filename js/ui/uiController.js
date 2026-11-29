@@ -91,6 +91,12 @@ import {
 } from '../features/pinOverrides.js';
 import { getCurrentCardZoneId } from './infoCard.js';
 import { getReferredPainPattern } from '../features/referredPain.js';
+import {
+  initAnatomicalPlanesUI,
+  hasAnyAnatomicalPlaneActive,
+  rebuildAnatomicalPlanes,
+  resetAnatomicalPlanesOnModelChange,
+} from '../features/anatomicalPlanes.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -238,7 +244,7 @@ export function showOverlayInfoCard(kind, data) {
 
 export function syncOverlayMenuUI() {
   const mode = state.overlayMode;
-  const anyOverlayActive = mode !== 'none' || Boolean(state.showClinicalLandmarks);
+  const anyOverlayActive = mode !== 'none' || Boolean(state.showClinicalLandmarks) || hasAnyAnatomicalPlaneActive();
   document.getElementById('btn-overlays')?.classList.toggle('active-tool', anyOverlayActive);
 
   document.querySelectorAll('[data-overlay-mode]').forEach((btn) => {
@@ -302,6 +308,9 @@ export function refreshActiveOverlays() {
     rebuildFeatureOverlays();
   } else {
     clearFeatureOverlays();
+  }
+  if (hasAnyAnatomicalPlaneActive()) {
+    rebuildAnatomicalPlanes();
   }
 }
 
@@ -532,6 +541,7 @@ export async function refreshSavedModelsUI() {
           refreshLayerInspector();
           refreshSavedModelsUI();
           refreshActiveOverlays();
+          resetAnatomicalPlanesOnModelChange();
         },
       });
     });
@@ -748,6 +758,7 @@ export function bindUI() {
     refreshLayerInspector();
     refreshSavedModelsUI();
     refreshActiveOverlays();
+    resetAnatomicalPlanesOnModelChange();
   };
 
   document.getElementById('btn-upload')?.addEventListener('click', openPicker);
@@ -1207,6 +1218,7 @@ export function bindUI() {
   initAtlasPanel({ onClosePanels: () => closeAllDrawers(), showToast });
   initLayerInspector({ showToast });
   initMatteClayUI({ showToast });
+  initAnatomicalPlanesUI({ showToast });
   initLandmarkWizardUI({
     showToast,
     onBeforeStart: beforeCalibStart,

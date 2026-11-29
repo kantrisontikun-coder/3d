@@ -2681,3 +2681,94 @@ html[data-perf="lite"] .glass-surface {
   }
 }
 
+/* =========================================================================
+   18. ANATOMICAL PLANES (3 AXES) & LIVE ORIENTATION GIZMO (v3.0)
+   ========================================================================= */
+.planes-section {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.plane-btn.is-sagittal.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.plane-btn.is-coronal.is-active {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+
+.plane-btn.is-transverse.is-active {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
+}
+
+.transverse-slider-wrap {
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.26);
+}
+
+.orientation-gizmo {
+  position: fixed;
+  top: calc(60px + env(safe-area-inset-top));
+  left: calc(10px + env(safe-area-inset-left));
+  z-index: 16;
+  width: 68px;
+  padding: 4px 4px 3px;
+  border-radius: 14px;
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  transition: left 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+}
+
+.orientation-gizmo svg {
+  width: 58px;
+  height: 58px;
+  display: block;
+}
+
+.gizmo-caption {
+  font-size: 8.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+  line-height: 1.1;
+}
+
+@media (min-width: 768px) and (orientation: landscape), (min-width: 900px) {
+  body.has-left-sidepanel .orientation-gizmo {
+    left: calc(var(--side-panel-edge-l) + var(--side-panel-w) + 12px);
+  }
+}
+
+@media (max-width: 400px) {
+  .orientation-gizmo {
+    width: 56px;
+    top: calc(54px + env(safe-area-inset-top));
+    left: 6px;
+    padding: 3px;
+    border-radius: 12px;
+  }
+  .orientation-gizmo svg {
+    width: 48px;
+    height: 48px;
+  }
+  .gizmo-caption {
+    font-size: 7.5px;
+  }
+}
+
+
