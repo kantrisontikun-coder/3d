@@ -2,6 +2,11 @@ import { ANATOMY_ZONES } from '../data/anatomyZones.js';
 import { state } from '../state.js';
 import { setZoneBookmark } from '../storage/modelStore.js';
 import { captureStudyCardSnapshot } from '../features/studySnapshot.js';
+import {
+  initZoneNotesUI,
+  syncZoneNoteUI,
+  flushPendingZoneNote,
+} from '../features/zoneNotes.js';
 
 let currentCardZoneId = null;
 let onBookmarkChangedCb = null;
@@ -14,7 +19,9 @@ export function getCurrentCardZoneId() {
   return currentCardZoneId;
 }
 
-export function initInfoCard({ showToast } = {}) {
+export function initInfoCard({ showToast, onNotesChanged } = {}) {
+  initZoneNotesUI({ onNotesChanged });
+
   document.getElementById('btn-bookmark-zone')?.addEventListener('click', async () => {
     if (!currentCardZoneId) return;
     const isNowBookmarked = !state.bookmarks.has(currentCardZoneId);
@@ -94,6 +101,7 @@ export function showInfoCard(zoneId, result, depthBadge) {
   document.getElementById('card-pearl').textContent = data.pearl;
 
   syncBookmarkButton();
+  syncZoneNoteUI(zoneId);
 
   const card = document.getElementById('info-card');
   card.classList.remove('card-hidden');
@@ -101,6 +109,7 @@ export function showInfoCard(zoneId, result, depthBadge) {
 }
 
 export function hideInfoCard() {
+  flushPendingZoneNote();
   const card = document.getElementById('info-card');
   card.classList.remove('card-visible');
   card.classList.add('card-hidden');

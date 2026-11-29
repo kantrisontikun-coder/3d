@@ -6,6 +6,7 @@ import {
   persistCurrentLayerOverrides,
   resetCurrentLayerOverrides,
 } from '../engine/modelLoader.js';
+import { applyMatteClayMode, syncMatteClayUI } from '../features/matteClayMode.js';
 
 function syncXrayHairSwitchUI() {
   const ind = document.getElementById('xray-hair-indicator');
@@ -61,6 +62,7 @@ export function initLayerInspector({ showToast }) {
       state.materialOverrides.set(mat, 'auto');
     }
     recomputeMeshBuckets();
+    if (state.matteClayMode) applyMatteClayMode();
     refreshLayerInspector();
     resetCurrentLayerOverrides();
     showToast('รีเซ็ตการจัดเลเยอร์เป็นค่าอัตโนมัติแล้ว');
@@ -134,6 +136,7 @@ function buildHideButton(isHidden, onToggle) {
 
 export function refreshLayerInspector() {
   syncXrayHairSwitchUI();
+  syncMatteClayUI();
   const container = document.getElementById('layer-mesh-list');
   if (!container) return;
   container.innerHTML = '';
@@ -166,6 +169,7 @@ export function refreshLayerInspector() {
           hideBtnRef.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
         }
         recomputeMeshBuckets();
+        if (state.matteClayMode) applyMatteClayMode();
         persistCurrentLayerOverrides();
       });
 
@@ -179,6 +183,7 @@ export function refreshLayerInspector() {
         hideBtn.classList.toggle('is-active', nowHidden);
         hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
         recomputeMeshBuckets();
+        if (state.matteClayMode) applyMatteClayMode();
         persistCurrentLayerOverrides();
       });
       hideBtnRef = hideBtn;
@@ -222,6 +227,7 @@ export function refreshLayerInspector() {
         hideBtnRef.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
       }
       recomputeMeshBuckets();
+      if (state.matteClayMode) applyMatteClayMode();
       persistCurrentLayerOverrides();
     });
 
@@ -235,6 +241,7 @@ export function refreshLayerInspector() {
       hideBtn.classList.toggle('is-active', nowHidden);
       hideBtn.textContent = nowHidden ? 'ซ่อนอยู่ (Hide)' : 'ซ่อนถาวร';
       recomputeMeshBuckets();
+      if (state.matteClayMode) applyMatteClayMode();
       persistCurrentLayerOverrides();
     });
     hideBtnRef = hideBtn;

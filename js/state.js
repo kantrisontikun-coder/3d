@@ -3,6 +3,8 @@ export const state = {
   xrayClothes: false,
   xrayHair: false,
   clothesOpacity: 0.22,
+  matteClayMode: false,
+  matteClayScope: 'body_keep_face', // 'body_keep_face' | 'clothes_only'
   overlayMode: 'none', // 'none' | 'landmarks' | 'exam' | 'referred' | 'dermatomes'
   showLandmarks: false,
   showGuides: false,

@@ -16,6 +16,7 @@ import {
   navigateToAnatomyZone,
   bindTocSearchClear,
 } from '../features/tocNavigator.js';
+import { hasZoneNote } from '../features/zoneNotes.js';
 
 let selectedCat = 'all';
 let searchQuery = '';
@@ -112,6 +113,9 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
     item.type = 'button';
     item.className = 'atlas-item';
     const weakBadge = wrong > 0 ? `<span class="atlas-weak-badge">ผิด ${wrong}</span>` : '';
+    const noteBadge = hasZoneNote(zoneId)
+      ? '<span class="atlas-note-badge" title="มีช็อตโน้ตส่วนตัว">✎ โน้ต</span>'
+      : '';
     const thHtml = tokens?.length ? buildHighlightedSnippet(z.th, tokens, 140) : escapeHtml(z.th);
     const enHtml = tokens?.length ? buildHighlightedSnippet(z.en, tokens, 140) : escapeHtml(z.en);
     const snippetBlock = matchFieldLabel && snippetHtml
@@ -121,7 +125,7 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
     item.innerHTML = `
       <div class="atlas-item-top">
         <span class="atlas-item-th">${thHtml}</span>
-        <span class="atlas-item-level">${weakBadge}${escapeHtml(z.level)}</span>
+        <span class="atlas-item-level">${noteBadge}${weakBadge}${escapeHtml(z.level)}</span>
       </div>
       <div class="atlas-item-en">${enHtml}</div>
       ${snippetBlock}

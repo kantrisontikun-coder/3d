@@ -458,6 +458,14 @@
           <span>โปร่งผมด้วย</span>
           <span id="xray-hair-indicator" class="toggle-pill">ปิด</span>
         </button>
+        <button id="btn-toggle-matte-clay" type="button" class="toggle-row" title="เปลี่ยนพื้นผิวเป็นหุ่นปูนด้านสีเทาอ่อนชั่วคราว เพื่อให้เส้นแผนที่ 3D และจุดคลินิกเด่นชัด">
+          <span>โหมดหุ่นปูน (Matte Clay)</span>
+          <span id="matte-clay-indicator" class="toggle-pill">ปิด</span>
+        </button>
+        <div id="matte-clay-scope-bar" class="seg-grid cols-2 hidden">
+          <button type="button" class="seg-btn is-active" data-clay-scope="body_keep_face">ทั้งตัว (เว้นใบหน้า)</button>
+          <button type="button" class="seg-btn" data-clay-scope="clothes_only">เฉพาะหมวดชุด</button>
+        </div>
         <div>
           <div class="section-label">
             <span>ความทึบของชุด (โปร่งชุด)</span>
@@ -542,6 +550,13 @@
         <div class="pearl-box">
           <span style="color:var(--accent-text);font-weight:700;flex-shrink:0">✦</span>
           <div><strong style="color:var(--accent-text)">Clinical Pearl: </strong><span id="card-pearl">-</span></div>
+        </div>
+        <div class="zone-note-box">
+          <div class="zone-note-head">
+            <label for="zone-note-input" class="clinical-label" style="margin-bottom:0">ช็อตโน้ตส่วนตัว (ทริกจำ / จุดออกสอบ)</label>
+            <span id="zone-note-status" class="zone-note-status">บันทึกอัตโนมัติ</span>
+          </div>
+          <textarea id="zone-note-input" rows="2" class="zone-note-input" placeholder="จดทริกจำหรือจุดออกสอบของโซนนี้... (บันทึกอัตโนมัติ + ส่งออกเข้า Anki)"></textarea>
         </div>
       </div>
     </div>

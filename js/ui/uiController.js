@@ -61,6 +61,16 @@ import {
   createMasteryHeatmapBuilder,
   summarizeMasteryHeatmap,
 } from '../features/quizEnhanced.js';
+import {
+  initMatteClayUI,
+  disableMatteClayMode,
+  resetMatteClayOnModelChange,
+} from '../features/matteClayMode.js';
+import {
+  reloadZoneNotesFromStorage,
+  syncZoneNoteUI,
+} from '../features/zoneNotes.js';
+import { getCurrentCardZoneId } from './infoCard.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -444,9 +454,11 @@ export async function refreshSavedModelsUI() {
 
     btn.addEventListener('click', async () => {
       closeAllDrawers();
+      disableMatteClayMode({ rerender: false });
       await loadSavedRecord(rec, {
         showToast,
         onAfterFinalize: () => {
+          resetMatteClayOnModelChange();
           syncCalibrationSlidersUI();
           refreshLayerInspector();
           refreshSavedModelsUI();
@@ -657,6 +669,7 @@ export function bindUI() {
   const openPicker = () => fileInput?.click();
 
   const onAfterFinalize = () => {
+    resetMatteClayOnModelChange();
     syncCalibrationSlidersUI();
     refreshLayerInspector();
     refreshSavedModelsUI();
@@ -672,6 +685,7 @@ export function bindUI() {
 
   const runDemo = () => {
     closeAllDrawers();
+    disableMatteClayMode({ rerender: false });
     loadDemoMannequin({ showToast, onAfterFinalize });
   };
   document.getElementById('btn-welcome-demo')?.addEventListener('click', runDemo);
@@ -692,6 +706,7 @@ export function bindUI() {
         }
       }
       closeAllDrawers();
+      disableMatteClayMode({ rerender: false });
       await loadCharacterFile(file, { showToast, onAfterFinalize });
     }
     e.target.value = '';
@@ -700,6 +715,9 @@ export function bindUI() {
   // Top Bar: Clothes-Only X-Ray Toggle (keeps Body Skin, Face/Eye/Mouth, and Hair opaque by default)
   document.getElementById('btn-xray-clothes')?.addEventListener('click', () => {
     if (state.allMeshes.length === 0) return;
+    if (state.matteClayMode) {
+      disableMatteClayMode({ rerender: false });
+    }
     state.xrayClothes = !state.xrayClothes;
     applyClothesXray();
     if (state.xrayClothes) {
@@ -984,7 +1002,12 @@ export function bindUI() {
   });
 
   // Initialize sub-panels & callbacks
-  initInfoCard({ showToast });
+  initInfoCard({
+    showToast,
+    onNotesChanged: () => {
+      renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
+    },
+  });
   setOverlaySelectHandler((kind, data) => showOverlayInfoCard(kind, data));
   setFeatureOverlaySelectHandler((kind, data) => {
     if (kind === 'abdomen_zone' && data?.zoneId) {
@@ -1021,6 +1044,7 @@ export function bindUI() {
   initQuizUI({ showToast });
   initAtlasPanel({ onClosePanels: () => closeAllDrawers(), showToast });
   initLayerInspector({ showToast });
+  initMatteClayUI({ showToast });
   initBackgroundStudioUI();
   syncOverlayMenuUI();
 
@@ -1050,6 +1074,10 @@ export function bindUI() {
       applyPerformanceMode(state.perfMode);
       applyBackgroundStudio({ persist: false });
       syncBackgroundStudioUI();
+
+      reloadZoneNotesFromStorage();
+      const openZone = getCurrentCardZoneId();
+      if (openZone) syncZoneNoteUI(openZone);
 
       // Re-apply calibration & layer overrides immediately if active model matches an imported profile
       const activeKey = state.currentCalibKey || state.currentModelName;
@@ -1090,6 +1118,10 @@ export function bindUI() {
         }
       }
 
+      if (state.overlayMode === 'heatmap') {
+        syncOverlayMenuUI();
+        rebuildFeatureOverlays();
+      }
       renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
       await refreshSavedModelsUI();
     },
