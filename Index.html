@@ -487,11 +487,15 @@
         </div>
       </div>
 
-      <!-- Tab 2: Mesh Layer Inspector -->
+      <!-- Tab 2: Mesh Layer Inspector & Pre-Export Fixer -->
       <div id="tab-layers-body" class="hidden" style="display:flex;flex-direction:column;gap:8px">
         <button id="btn-layers-toggle-organs" type="button" class="toggle-row">
           <span>แสดงอวัยวะภายใน 3D</span>
           <span id="layers-organs-indicator" class="toggle-pill">ปิด</span>
+        </button>
+        <button id="btn-toggle-unlit-export" type="button" class="toggle-row" title="ส่งออก .glb เป็นวัสดุแบบ Unlit (KHR_materials_unlit) ให้สีสดคมชัดแบบอนิเมะและเบา GPU มือถือ">
+          <span>สีสดแบบอนิเมะ (Unlit Export)</span>
+          <span id="unlit-export-indicator" class="toggle-pill is-on">เปิด</span>
         </button>
         <div>
           <div class="section-label">

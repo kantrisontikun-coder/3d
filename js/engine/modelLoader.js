@@ -159,6 +159,7 @@ export function clearActiveModel() {
   state.materialRoleEffective.clear();
   state.materialSlotList = [];
   state.matOrigState.clear();
+  state.materialFixers.clear();
 
   state.joints = {};
   state.boneGroupMap.clear();
@@ -224,6 +225,10 @@ function registerMeshes(model) {
         side: m.side ?? THREE.FrontSide,
         alphaTest: m.alphaTest ?? 0,
         isHiddenMorphOverlay: Boolean(mmdMeta.isHiddenMorphOverlay),
+        matcap: m.matcap || null,
+        envMap: m.envMap || null,
+        emissiveHex: m.emissive ? m.emissive.getHex() : 0,
+        emissiveIntensity: Number.isFinite(m.emissiveIntensity) ? m.emissiveIntensity : 1.0,
       };
       state.outerOrigState.set(m, snap);
       state.matOrigState.set(m, snap);
@@ -422,6 +427,43 @@ export function recomputeMeshBuckets() {
   applyClothesXray();
 }
 
+/**
+ * Applies Pre-Export Fixer alphaMode & cleanHaze overrides to a material's baseline state.
+ */
+function applyBaselineWithFixer(m, orig) {
+  const fixer = state.materialFixers.get(m);
+  const alphaMode = fixer?.alphaMode || 'default';
+
+  if (alphaMode === 'cutout') {
+    m.transparent = false;
+    m.alphaTest = 0.5;
+    m.depthWrite = true;
+  } else if (alphaMode === 'opaque') {
+    m.transparent = false;
+    m.alphaTest = 0;
+    m.depthWrite = true;
+  } else {
+    m.transparent = orig.transparent;
+    m.alphaTest = orig.alphaTest ?? 0;
+    m.depthWrite = orig.depthWrite;
+  }
+  m.opacity = orig.opacity;
+
+  if (fixer?.cleanHaze) {
+    if ('matcap' in m) m.matcap = null;
+    if ('envMap' in m) m.envMap = null;
+    if (m.emissive) m.emissive.setHex(0x000000);
+    if ('emissiveIntensity' in m) m.emissiveIntensity = 0;
+  } else {
+    if ('matcap' in m && orig.matcap !== undefined) m.matcap = orig.matcap;
+    if ('envMap' in m && orig.envMap !== undefined) m.envMap = orig.envMap;
+    if (m.emissive && orig.emissiveHex !== undefined) m.emissive.setHex(orig.emissiveHex);
+    if ('emissiveIntensity' in m && orig.emissiveIntensity !== undefined) {
+      m.emissiveIntensity = orig.emissiveIntensity;
+    }
+  }
+}
+
 export function applyClothesXray() {
   const mode = (state.xrayMode === 'clothes' || state.xrayMode === 'body') ? state.xrayMode : 'off';
   state.xrayMode = mode;
@@ -474,6 +516,7 @@ export function applyClothesXray() {
         m.visible = orig.visible !== false;
 
         const isProtectedFace = Boolean(m.userData?.isFacialProtected || m.userData?.isFacialFeature);
+        applyBaselineWithFixer(m, orig);
 
         if (mode === 'clothes') {
           // Mode A: Clothes Only — fade ONLY outer clothes/accessories; body skin, face, eyes & mouth stay 100% untouched!
@@ -481,10 +524,6 @@ export function applyClothesXray() {
             m.transparent = true;
             m.opacity = state.clothesOpacity;
             m.depthWrite = false;
-          } else {
-            m.transparent = orig.transparent;
-            m.opacity = orig.opacity;
-            m.depthWrite = orig.depthWrite;
           }
         } else if (mode === 'body') {
           // Mode B: Body X-Ray — fade outer clothes + torso skin, while strictly protecting face/eyes/mouth!
@@ -496,15 +535,7 @@ export function applyClothesXray() {
             m.transparent = true;
             m.opacity = Math.min(orig.opacity, bodyOpacity);
             m.depthWrite = false;
-          } else {
-            m.transparent = orig.transparent;
-            m.opacity = orig.opacity;
-            m.depthWrite = orig.depthWrite;
           }
-        } else {
-          m.transparent = orig.transparent;
-          m.opacity = orig.opacity;
-          m.depthWrite = orig.depthWrite;
         }
         m.needsUpdate = true;
       });
@@ -531,16 +562,13 @@ export function applyClothesXray() {
       m.visible = orig.visible !== false;
 
       const isProtectedFace = Boolean(m.userData?.isFacialProtected || m.userData?.isFacialFeature);
+      applyBaselineWithFixer(m, orig);
 
       if (mode === 'clothes') {
         if (isOuter) {
           m.transparent = true;
           m.opacity = state.clothesOpacity;
           m.depthWrite = false;
-        } else {
-          m.transparent = orig.transparent;
-          m.opacity = orig.opacity;
-          m.depthWrite = orig.depthWrite;
         }
       } else if (mode === 'body') {
         if (isOuter) {
@@ -551,15 +579,7 @@ export function applyClothesXray() {
           m.transparent = true;
           m.opacity = Math.min(orig.opacity, bodyOpacity);
           m.depthWrite = false;
-        } else {
-          m.transparent = orig.transparent;
-          m.opacity = orig.opacity;
-          m.depthWrite = orig.depthWrite;
         }
-      } else {
-        m.transparent = orig.transparent;
-        m.opacity = orig.opacity;
-        m.depthWrite = orig.depthWrite;
       }
       m.needsUpdate = true;
     });

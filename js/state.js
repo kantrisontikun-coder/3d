@@ -120,7 +120,9 @@ export const state = {
   materialOverrides: new Map(),     // Material -> 'auto' | 'inner' | 'outer' | 'hidden'
   materialRoleEffective: new Map(), // Material -> 'inner' | 'outer' | 'hidden'
   materialSlotList: [],             // [{ index, mesh, material, name, nameEn, rawName, autoRole }]
-  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest, isHiddenMorphOverlay }
+  matOrigState: new Map(),          // Material -> { transparent, opacity, depthWrite, visible, side, alphaTest, isHiddenMorphOverlay, matcap, envMap, emissiveHex, emissiveIntensity }
+  materialFixers: new Map(),        // Material -> { alphaMode: 'default' | 'cutout' | 'opaque', cleanHaze: boolean }
+  exportUnlit: true,                // Unlit anime export (MeshBasicMaterial -> KHR_materials_unlit)
 
   // Projected overlays cache
   landmarkMarkers: [],
