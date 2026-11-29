@@ -114,11 +114,20 @@
     </div>
 
     <div class="overlay-mode-grid">
-      <button type="button" class="seg-btn is-active" data-overlay-mode="none">ปิดแผนที่</button>
+      <button type="button" class="seg-btn is-active" data-overlay-mode="none">แผนที่พื้นฐาน</button>
       <button type="button" class="seg-btn" data-overlay-mode="landmarks">จุดอ้างอิง (16)</button>
+      <button type="button" class="seg-btn" data-overlay-mode="abdomen9">ช่องท้อง 9 ส่วน</button>
+      <button type="button" class="seg-btn" data-overlay-mode="dermatomes_pro">Dermatomes</button>
       <button type="button" class="seg-btn" data-overlay-mode="exam">ตรวจร่างกาย (15)</button>
       <button type="button" class="seg-btn" data-overlay-mode="referred">ปวดร้าว (6 ระบบ)</button>
-      <button type="button" class="seg-btn" data-overlay-mode="dermatomes" style="grid-column:1 / -1">แนวไขสันหลัง Dermatomes (C4–S1)</button>
+    </div>
+
+    <div id="abdomen-style-bar" class="hidden">
+      <div class="section-label"><span>รูปแบบแบ่งช่องท้อง</span></div>
+      <div class="seg-grid cols-2">
+        <button type="button" class="seg-btn is-active" data-abdomen-style="9regions">9 ส่วน (9 Regions)</button>
+        <button type="button" class="seg-btn" data-abdomen-style="4quadrants">4 ส่วน (4 Quadrants)</button>
+      </div>
     </div>
 
     <div id="exam-filter-bar" class="hidden">
@@ -144,15 +153,31 @@
     </div>
 
     <div id="dermatome-filter-bar" class="hidden">
-      <div class="section-label"><span>เน้นระดับไขสันหลัง</span></div>
+      <div class="section-label"><span>เน้นระดับไขสันหลัง (Dermatomes)</span></div>
       <div class="overlay-chip-row">
         <button type="button" class="overlay-chip is-active" data-dermatome="all">ทุกเส้น</button>
         <button type="button" class="overlay-chip" data-dermatome="C4">C4</button>
         <button type="button" class="overlay-chip" data-dermatome="T4">T4</button>
+        <button type="button" class="overlay-chip" data-dermatome="T6">T6</button>
         <button type="button" class="overlay-chip" data-dermatome="T10">T10</button>
-        <button type="button" class="overlay-chip" data-dermatome="L1">L1</button>
-        <button type="button" class="overlay-chip" data-dermatome="L4">L4</button>
-        <button type="button" class="overlay-chip" data-dermatome="S1">S1</button>
+        <button type="button" class="overlay-chip" data-dermatome="L1">T12/L1</button>
+        <button type="button" class="overlay-chip" data-dermatome="L3">L3</button>
+        <button type="button" class="overlay-chip" data-dermatome="arm">C6–T1 แขน</button>
+      </div>
+    </div>
+
+    <div class="clinical-landmarks-section">
+      <button id="btn-toggle-clinical-landmarks" type="button" class="toggle-row">
+        <span>จุดคลินิก (Clinical Landmarks 11 จุด)</span>
+        <span id="clinical-landmarks-indicator" class="toggle-pill">ปิด</span>
+      </button>
+      <div id="clinical-landmarks-filter-bar" class="hidden">
+        <div class="overlay-chip-row">
+          <button type="button" class="overlay-chip is-active" data-landmark-group="all">ทั้งหมด (11)</button>
+          <button type="button" class="overlay-chip" data-landmark-group="cardiac">หัวใจ (4)</button>
+          <button type="button" class="overlay-chip" data-landmark-group="pulse">ชีพจร (4)</button>
+          <button type="button" class="overlay-chip" data-landmark-group="procedure">ฉีดยา/กดเจ็บ (3)</button>
+        </div>
       </div>
     </div>
   </section>

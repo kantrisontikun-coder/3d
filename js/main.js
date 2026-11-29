@@ -52,6 +52,11 @@ import {
 } from './ui/uiController.js';
 import { initWorkspaceLayout } from './features/workspaceLayout.js';
 import { initPwaUpdater } from './features/pwaUpdater.js';
+import {
+  updateFeatureOverlays2D,
+  cacheFeatureOverlayDimensions,
+  markFeatureOverlaysDirty,
+} from './features/clinicalOverlay.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -178,6 +183,7 @@ function animate(now) {
   if (document.hidden) return;
   const { needsMoreFrames } = stepScene(now);
   updateLandmarks2D();
+  updateFeatureOverlays2D();
   updateClinicalOverlays2D();
   if (needsMoreFrames) {
     startRenderLoop();
@@ -219,6 +225,8 @@ async function bootstrap() {
   const handleUiRectResize = () => {
     cacheLandmarkDimensions();
     cacheClinicalOverlayDimensions();
+    cacheFeatureOverlayDimensions();
+    markFeatureOverlaysDirty();
     state.landmarksDirty = true;
     state.overlaysDirty = true;
     requestRender('ui-resize');
@@ -230,6 +238,7 @@ async function bootstrap() {
     if (document.hidden) {
       stopRenderLoop();
     } else {
+      markFeatureOverlaysDirty();
       state.landmarksDirty = true;
       state.overlaysDirty = true;
       startRenderLoop();

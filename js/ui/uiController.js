@@ -46,6 +46,13 @@ import { initQuizUI, handleQuizAttempt, setQuizActive, setQuizStatsUpdatedHandle
 import { initAtlasPanel, renderAtlasList } from './atlasPanel.js';
 import { initLayerInspector, refreshLayerInspector } from './layerInspector.js';
 import { initProfileSync } from '../features/profileSync.js';
+import {
+  ENHANCED_DERMATOMES,
+  CLINICAL_LANDMARK_GROUPS,
+  rebuildFeatureOverlays,
+  clearFeatureOverlays,
+  setFeatureOverlaySelectHandler,
+} from '../features/clinicalOverlay.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -142,6 +149,27 @@ export function showOverlayInfoCard(kind, data) {
     if (meta) meta.textContent = `แนวอ้างอิง: ${data.landmark}`;
     if (body) body.textContent = data.clinical;
     if (pearlWrap) pearlWrap.classList.add('hidden');
+  } else if (kind === 'clinical_landmark') {
+    const gLabel = CLINICAL_LANDMARK_GROUPS[data.group]?.label || 'จุดคลินิก';
+    if (kicker) kicker.textContent = `Clinical Landmark • ${gLabel}`;
+    if (title) title.textContent = data.title;
+    if (meta) meta.textContent = `ตำแหน่งกระดูกอ้างอิง: ${data.landmark}`;
+    if (body) body.textContent = `วิธีคลำ/ตรวจ: ${data.technique}`;
+    if (pearlWrap && pearlLabel && pearl) {
+      pearlWrap.classList.remove('hidden');
+      pearlLabel.textContent = 'ข้อควรระวังทางคลินิก: ';
+      pearl.textContent = data.caution;
+    }
+  } else if (kind === 'abdomen_quadrant') {
+    if (kicker) kicker.textContent = 'Abdominal 4 Quadrants';
+    if (title) title.textContent = data.title;
+    if (meta) meta.textContent = `ขอบเขต: ${data.site}`;
+    if (body) body.textContent = data.body;
+    if (pearlWrap && pearlLabel && pearl) {
+      pearlWrap.classList.remove('hidden');
+      pearlLabel.textContent = 'Clinical Pearl: ';
+      pearl.textContent = data.pearl;
+    }
   }
 
   card.classList.remove('hidden');
@@ -149,16 +177,21 @@ export function showOverlayInfoCard(kind, data) {
 
 export function syncOverlayMenuUI() {
   const mode = state.overlayMode;
-  document.getElementById('btn-overlays')?.classList.toggle('active-tool', mode !== 'none');
+  const anyOverlayActive = mode !== 'none' || Boolean(state.showClinicalLandmarks);
+  document.getElementById('btn-overlays')?.classList.toggle('active-tool', anyOverlayActive);
 
   document.querySelectorAll('[data-overlay-mode]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.overlayMode === mode);
   });
 
+  document.getElementById('abdomen-style-bar')?.classList.toggle('hidden', mode !== 'abdomen9');
   document.getElementById('exam-filter-bar')?.classList.toggle('hidden', mode !== 'exam');
   document.getElementById('referred-organ-bar')?.classList.toggle('hidden', mode !== 'referred');
-  document.getElementById('dermatome-filter-bar')?.classList.toggle('hidden', mode !== 'dermatomes');
+  document.getElementById('dermatome-filter-bar')?.classList.toggle('hidden', mode !== 'dermatomes_pro' && mode !== 'dermatomes');
 
+  document.querySelectorAll('[data-abdomen-style]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.abdomenStyle === (state.abdomenMapStyle || '9regions'));
+  });
   document.querySelectorAll('[data-exam-filter]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.examFilter === state.examFilter);
   });
@@ -167,6 +200,16 @@ export function syncOverlayMenuUI() {
   });
   document.querySelectorAll('[data-dermatome]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.dermatome === state.dermatomeFilter);
+  });
+
+  const clInd = document.getElementById('clinical-landmarks-indicator');
+  if (clInd) {
+    clInd.textContent = state.showClinicalLandmarks ? 'เปิด' : 'ปิด';
+    clInd.classList.toggle('is-on', Boolean(state.showClinicalLandmarks));
+  }
+  document.getElementById('clinical-landmarks-filter-bar')?.classList.toggle('hidden', !state.showClinicalLandmarks);
+  document.querySelectorAll('[data-landmark-group]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.landmarkGroup === (state.clinicalLandmarkFilter || 'all'));
   });
 }
 
@@ -177,6 +220,16 @@ export function refreshActiveOverlays() {
     updateLandmarks2D();
   } else if (state.overlayMode === 'exam' || state.overlayMode === 'referred' || state.overlayMode === 'dermatomes') {
     buildClinicalOverlay();
+  }
+  if (
+    state.overlayMode === 'abdomen9' ||
+    state.overlayMode === 'dermatomes_pro' ||
+    state.overlayMode === 'heatmap' ||
+    state.showClinicalLandmarks
+  ) {
+    rebuildFeatureOverlays();
+  } else {
+    clearFeatureOverlays();
   }
 }
 
@@ -211,6 +264,25 @@ export function setOverlayMode(mode, { silent = false } = {}) {
       else if (mode === 'referred') showToast('เปิดแผนที่อาการปวดร้าวจากอวัยวะภายใน (Referred Pain)');
       else showToast('เปิดแผนที่แนวประสาทไขสันหลังสำคัญ (Dermatomes)');
     }
+  } else if (mode === 'abdomen9' || mode === 'dermatomes_pro' || mode === 'heatmap') {
+    if (state.quizMode) setQuizActive(false);
+    document.getElementById('landmarks-layer')?.classList.add('hidden');
+    document.getElementById('landmarks-lines')?.classList.add('hidden');
+    clearClinicalOverlays();
+    document.getElementById('overlay-pins-layer')?.classList.add('hidden');
+    document.getElementById('overlay-lines')?.classList.add('hidden');
+    hideOverlayInfoCard();
+    if (!silent) {
+      if (mode === 'abdomen9') {
+        showToast(state.abdomenMapStyle === '4quadrants'
+          ? 'เปิดแผนที่แบ่งช่องท้อง 4 ส่วน (4 Quadrants)'
+          : 'เปิดแผนที่แบ่งช่องท้อง 9 ส่วน (9 Abdominal Regions)');
+      } else if (mode === 'dermatomes_pro') {
+        showToast('เปิดแผนที่ Dermatomes ระดับสำคัญ (C4–L3 + C6–T1 แขน)');
+      } else {
+        showToast('เปิดแผนที่จุดอ่อน (Mastery Heatmap)');
+      }
+    }
   } else {
     document.getElementById('landmarks-layer')?.classList.add('hidden');
     document.getElementById('landmarks-lines')?.classList.add('hidden');
@@ -218,7 +290,18 @@ export function setOverlayMode(mode, { silent = false } = {}) {
     document.getElementById('overlay-pins-layer')?.classList.add('hidden');
     document.getElementById('overlay-lines')?.classList.add('hidden');
     hideOverlayInfoCard();
-    if (!silent) showToast('ปิดแผนที่ 3D Overlay แล้ว');
+    if (!silent) showToast('กลับสู่โหมดแผนที่กายวิภาคพื้นฐานแล้ว');
+  }
+
+  if (
+    mode === 'abdomen9' ||
+    mode === 'dermatomes_pro' ||
+    mode === 'heatmap' ||
+    state.showClinicalLandmarks
+  ) {
+    rebuildFeatureOverlays();
+  } else {
+    clearFeatureOverlays();
   }
 
   syncOverlayMenuUI();
@@ -651,19 +734,61 @@ export function bindUI() {
     });
   });
 
+  document.querySelectorAll('[data-abdomen-style]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.abdomenMapStyle = btn.dataset.abdomenStyle;
+      if (state.overlayMode !== 'abdomen9') {
+        setOverlayMode('abdomen9');
+      } else {
+        syncOverlayMenuUI();
+        rebuildFeatureOverlays();
+        showToast(state.abdomenMapStyle === '4quadrants'
+          ? 'สลับเป็นแผนที่แบ่งช่องท้อง 4 ส่วน (4 Quadrants)'
+          : 'สลับเป็นแผนที่แบ่งช่องท้อง 9 ส่วน (9 Regions)');
+      }
+    });
+  });
+
   document.querySelectorAll('[data-dermatome]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.dermatomeFilter = btn.dataset.dermatome;
-      if (state.overlayMode !== 'dermatomes') {
-        setOverlayMode('dermatomes');
+      if (state.overlayMode !== 'dermatomes_pro') {
+        setOverlayMode('dermatomes_pro');
       } else {
         syncOverlayMenuUI();
-        buildClinicalOverlay();
-        if (state.dermatomeFilter !== 'all' && KEY_DERMATOMES) {
-          const hit = KEY_DERMATOMES.find((d) => d.level === state.dermatomeFilter);
+        rebuildFeatureOverlays();
+        if (state.dermatomeFilter !== 'all') {
+          const hit = ENHANCED_DERMATOMES.find(
+            (d) => d.level === state.dermatomeFilter || d.group === state.dermatomeFilter
+          );
           if (hit) showOverlayInfoCard('dermatome', hit);
         }
       }
+    });
+  });
+
+  document.getElementById('btn-toggle-clinical-landmarks')?.addEventListener('click', () => {
+    state.showClinicalLandmarks = !state.showClinicalLandmarks;
+    if (state.showClinicalLandmarks && state.quizMode) {
+      setQuizActive(false);
+    }
+    syncOverlayMenuUI();
+    rebuildFeatureOverlays();
+    showToast(
+      state.showClinicalLandmarks
+        ? 'เปิดหมุดจุดคลินิก 11 จุด (หัวใจ • ชีพจร • ฉีดยา/กดเจ็บ)'
+        : 'ปิดหมุดจุดคลินิกแล้ว'
+    );
+  });
+
+  document.querySelectorAll('[data-landmark-group]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.clinicalLandmarkFilter = btn.dataset.landmarkGroup;
+      if (!state.showClinicalLandmarks) {
+        state.showClinicalLandmarks = true;
+      }
+      syncOverlayMenuUI();
+      rebuildFeatureOverlays();
     });
   });
 
@@ -678,8 +803,16 @@ export function bindUI() {
     if (state.manualCalibStep > 0) cancelManualCalibration(null);
     closeAllDrawers();
     const next = !state.quizMode;
-    if (next && state.overlayMode !== 'none') {
-      setOverlayMode('none', { silent: true });
+    if (next) {
+      if (state.showClinicalLandmarks) {
+        state.showClinicalLandmarks = false;
+        clearFeatureOverlays();
+      }
+      if (state.overlayMode !== 'none') {
+        setOverlayMode('none', { silent: true });
+      } else {
+        syncOverlayMenuUI();
+      }
     }
     setQuizActive(next);
   });
@@ -835,6 +968,18 @@ export function bindUI() {
   // Initialize sub-panels & callbacks
   initInfoCard({ showToast });
   setOverlaySelectHandler((kind, data) => showOverlayInfoCard(kind, data));
+  setFeatureOverlaySelectHandler((kind, data) => {
+    if (kind === 'abdomen_zone' && data?.zoneId) {
+      hideOverlayInfoCard();
+      showInfoCard(
+        data.zoneId,
+        { zone: data.zoneId, orientText: 'ด้านหน้า', sideLabel: 'ช่องท้อง 9 ส่วน' },
+        'แผนที่ช่องท้อง 9 ส่วน'
+      );
+      return;
+    }
+    showOverlayInfoCard(kind, data);
+  });
   setBookmarkChangedHandler(() => {
     renderAtlasList({ onClosePanels: () => closeAllDrawers(), showToast });
   });

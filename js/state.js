@@ -11,7 +11,10 @@ export const state = {
   // Clinical Overlays state
   examFilter: 'all', // 'all' | 'heart' | 'pulse' | 'tender'
   referredOrgan: 'heart', // 'heart' | 'gallbladder' | 'pancreas' | 'spleen' | 'kidney' | 'appendix'
-  dermatomeFilter: 'all', // 'all' | 'C4' | 'T4' | 'T10' | 'L1' | 'L4' | 'S1'
+  dermatomeFilter: 'all', // 'all' | 'C4' | 'T4' | 'T6' | 'T10' | 'L1' | 'L3' | 'arm'
+  abdomenMapStyle: '9regions', // '9regions' | '4quadrants'
+  showClinicalLandmarks: false,
+  clinicalLandmarkFilter: 'all', // 'all' | 'cardiac' | 'pulse' | 'procedure'
 
   // Quiz & Study state
   quizType: 'direct', // 'direct' | 'vignette' | 'weak'
