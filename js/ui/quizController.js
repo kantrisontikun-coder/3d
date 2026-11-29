@@ -18,6 +18,15 @@ import {
   buildWeakSpotZoneIds,
   updateZoneMasteryStat,
 } from '../features/quizEnhanced.js';
+import { CLINICAL_LANDMARKS } from '../features/clinicalOverlay.js';
+import { REFERRED_PAIN_QUIZ_CASES } from '../features/referredPain.js';
+import {
+  configureBellRingerRuntime,
+  initBellRingerUI,
+  openBellRingerConfig,
+  stopBellRingerExam,
+  isBellRingerActive,
+} from '../features/bellRingerExam.js';
 
 function resolveZone3DPoint(zoneId) {
   return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
@@ -33,22 +42,52 @@ export function setQuizStatsUpdatedHandler(fn) {
   onStatsUpdatedCb = fn;
 }
 
+function toggleStandardQuizView(showStandard) {
+  document.getElementById('quiz-standard-body')?.classList.toggle('hidden', !showStandard);
+}
+
 export function initQuizUI({ showToast }) {
-  // Bidirectional direction toggle: Find on Model (Name->Point) vs Point-to-Name (Pin->4 Choices)
+  configureBellRingerRuntime({
+    resolveZone3DPoint,
+    placeSurfaceMarker,
+    smoothCameraTo,
+    getActiveModelGroup,
+    recordAttemptStat,
+    showInfoCard,
+    showToast,
+  });
+  initBellRingerUI({ clinicalLandmarks: CLINICAL_LANDMARKS });
+
+  // Mode toggle: Find on Model (Name->Point) vs Point-to-Name (Pin->4 Choices) vs Bell-Ringer Lab Exam
   document.querySelectorAll('[data-quiz-direction]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.quizDirection = btn.dataset.quizDirection;
       updateQuizDirectionButtons();
-      pickNextQuizQuestion(showToast);
+      if (state.quizDirection === 'bell_ringer') {
+        clearTimeout(quizNextTimer);
+        if (hintPinGroup) hintPinGroup.visible = false;
+        toggleStandardQuizView(false);
+        openBellRingerConfig();
+      } else {
+        stopBellRingerExam();
+        toggleStandardQuizView(true);
+        pickNextQuizQuestion(showToast);
+      }
     });
   });
   updateQuizDirectionButtons();
 
-  // Quiz source filter toggle (direct / vignette / weak)
+  // Quiz source filter toggle (direct / vignette / referred_case / weak / due_today)
   document.querySelectorAll('[data-quiz-type]').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.quizType = btn.dataset.quizType;
       updateQuizTypeButtons();
+      if (state.quizDirection === 'bell_ringer') {
+        state.quizDirection = 'find_on_model';
+        updateQuizDirectionButtons();
+        stopBellRingerExam();
+        toggleStandardQuizView(true);
+      }
       pickNextQuizQuestion(showToast);
     });
   });
@@ -177,7 +216,9 @@ function getCandidatePool(showToast = null) {
   }
 
   let baseSource;
-  if (state.quizType === 'vignette' && state.quizDirection === 'find_on_model') {
+  if (state.quizType === 'referred_case') {
+    baseSource = REFERRED_PAIN_QUIZ_CASES.map((c) => ({ ...c }));
+  } else if (state.quizType === 'vignette' && state.quizDirection === 'find_on_model') {
     baseSource = CLINICAL_VIGNETTES.map((v) => ({
       zone: v.zone,
       cat: v.cat,
@@ -340,7 +381,12 @@ export function pickNextQuizQuestion(showToast = null) {
 }
 
 export function handleQuizAttempt(tappedResult, showToast, tappedPoint = null) {
-  if (!state.quizMode || !state.quizTarget) return false;
+  if (!state.quizMode) return false;
+  if (isBellRingerActive()) {
+    if (showToast) showToast('โหมดแล็บกริ๊ง: ตอบผ่านตัวเลือกหรือพิมพ์คำตอบด้านบน');
+    return true;
+  }
+  if (!state.quizTarget) return false;
 
   // In Point-to-Name mode, answers are selected from the 4-choice buttons
   if (state.quizDirection === 'point_to_name') {
@@ -418,8 +464,19 @@ export function setQuizActive(active) {
   document.getElementById('btn-quiz')?.classList.toggle('active-tool', active);
   document.getElementById('quiz-banner')?.classList.toggle('hidden', !active);
 
-  if (active) {
-    hideInfoCard();
+  if (!active) {
+    stopBellRingerExam();
+    toggleStandardQuizView(true);
+    return;
+  }
+
+  hideInfoCard();
+  if (state.quizDirection === 'bell_ringer') {
+    toggleStandardQuizView(false);
+    openBellRingerConfig();
+  } else {
+    stopBellRingerExam();
+    toggleStandardQuizView(true);
     pickNextQuizQuestion();
   }
 }

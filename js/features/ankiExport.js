@@ -51,11 +51,17 @@ export function buildAnkiTsvContent(
     bookmarks = state.bookmarks,
     studyStats = state.studyStats,
     userNotes = null,
+    zoneIds = null,
+    customSlug = 'Custom',
   } = {}
 ) {
   const notesMap = userNotes || readStoredUserNotes();
+  const customSet = Array.isArray(zoneIds) ? new Set(zoneIds) : null;
 
   const entries = Object.entries(zones).filter(([zoneId]) => {
+    if (scope === 'custom' && customSet) {
+      return customSet.has(zoneId);
+    }
     if (scope === 'bookmarked') {
       return bookmarks instanceof Set ? bookmarks.has(zoneId) : Boolean(bookmarks?.[zoneId]);
     }
@@ -120,7 +126,14 @@ export function buildAnkiTsvContent(
 
   // Clean UTF-8 without BOM so Anki headers (#separator:tab) parse cleanly on every OS
   const tsv = `${lines.join('\n')}\n`;
-  const scopeSlug = scope === 'bookmarked' ? 'Favorites' : scope === 'weak' ? 'WeakSpots' : 'All55Zones';
+  const scopeSlug =
+    scope === 'custom'
+      ? String(customSlug || 'Custom').replace(/[^a-z0-9_-]+/gi, '_')
+      : scope === 'bookmarked'
+        ? 'Favorites'
+        : scope === 'weak'
+          ? 'WeakSpots'
+          : 'All55Zones';
   const filename = `SurfaceAnatomy_Anki_${scopeSlug}.txt`;
 
   return { tsv, count: entries.length, filename };

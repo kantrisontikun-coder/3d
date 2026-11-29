@@ -155,14 +155,14 @@
     </div>
 
     <div id="referred-organ-bar" class="hidden">
-      <div class="section-label"><span>เลือกอวัยวะที่ปวดร้าว</span></div>
+      <div class="section-label"><span>เลือกอาการปวดร้าว (Referred Pain 6 ระบบ)</span></div>
       <div class="overlay-chip-row">
-        <button type="button" class="overlay-chip is-active" data-referred-organ="heart">หัวใจ</button>
-        <button type="button" class="overlay-chip" data-referred-organ="gallbladder">ถุงน้ำดี</button>
-        <button type="button" class="overlay-chip" data-referred-organ="pancreas">ตับอ่อน</button>
-        <button type="button" class="overlay-chip" data-referred-organ="spleen">ม้าม</button>
-        <button type="button" class="overlay-chip" data-referred-organ="kidney">ไต/ท่อไต</button>
-        <button type="button" class="overlay-chip" data-referred-organ="appendix">ไส้ติ่ง</button>
+        <button type="button" class="overlay-chip is-active" data-referred-organ="cardiac">หัวใจ / Angina</button>
+        <button type="button" class="overlay-chip" data-referred-organ="gallbladder">ถุงน้ำดี / ตับ</button>
+        <button type="button" class="overlay-chip" data-referred-organ="appendix">ไส้ติ่ง (T10→RLQ)</button>
+        <button type="button" class="overlay-chip" data-referred-organ="renal">ไต / ท่อไต</button>
+        <button type="button" class="overlay-chip" data-referred-organ="diaphragm">กะบังลม (Phrenic)</button>
+        <button type="button" class="overlay-chip" data-referred-organ="pancreas">ตับอ่อน / แผลกระเพาะ</button>
       </div>
     </div>
 
@@ -249,25 +249,84 @@
         </div>
       </div>
 
-      <div id="quiz-direction-bar" class="quiz-direction-bar">
-        <button type="button" class="quiz-dir-btn is-active" data-quiz-direction="find_on_model">หาจุดบนหุ่น (Find on Model)</button>
+      <div id="quiz-direction-bar" class="quiz-direction-bar is-3col">
+        <button type="button" class="quiz-dir-btn is-active" data-quiz-direction="find_on_model">หาจุดบนหุ่น</button>
         <button type="button" class="quiz-dir-btn" data-quiz-direction="point_to_name">ชี้จุด → ทายชื่อ</button>
+        <button type="button" class="quiz-dir-btn is-bell" data-quiz-direction="bell_ringer">สอบแล็บกริ๊ง</button>
       </div>
-      <div id="quiz-type-bar" class="quiz-type-bar">
-        <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">จุดตรง + คลินิก</button>
-        <button type="button" class="quiz-type-btn" data-quiz-type="vignette">เคสผู้ป่วย</button>
-        <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดผิดบ่อย</button>
-      </div>
-      <div id="quiz-cat-bar" class="quiz-cats"></div>
-      <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
-      <div id="quiz-choices-grid" class="quiz-choices-grid hidden"></div>
 
-      <div class="quiz-footer">
-        <span id="quiz-feedback" class="quiz-feedback">แตะบนตัวโมเดลเพื่อตอบ</span>
-        <div class="quiz-actions">
-          <button id="btn-quiz-detail" type="button" class="mini-link-btn hidden">ดูข้อมูล</button>
-          <button id="btn-quiz-hint" type="button" class="mini-link-btn is-accent">ดูเฉลย</button>
-          <button id="btn-quiz-skip" type="button" class="mini-link-btn">ข้าม</button>
+      <div id="quiz-standard-body">
+        <div id="quiz-type-bar" class="quiz-type-bar is-4col">
+          <button type="button" class="quiz-type-btn is-active" data-quiz-type="direct">จุดตรง + คลินิก</button>
+          <button type="button" class="quiz-type-btn" data-quiz-type="vignette">เคสผู้ป่วย</button>
+          <button type="button" class="quiz-type-btn" data-quiz-type="referred_case">เคสปวดร้าว</button>
+          <button type="button" class="quiz-type-btn" data-quiz-type="weak">ทวนจุดอ่อน</button>
+        </div>
+        <div id="quiz-cat-bar" class="quiz-cats"></div>
+        <div id="quiz-prompt" class="banner-title">ลองจิ้ม: ...</div>
+        <div id="quiz-choices-grid" class="quiz-choices-grid hidden"></div>
+
+        <div class="quiz-footer">
+          <span id="quiz-feedback" class="quiz-feedback">แตะบนตัวโมเดลเพื่อตอบ</span>
+          <div class="quiz-actions">
+            <button id="btn-quiz-detail" type="button" class="mini-link-btn hidden">ดูข้อมูล</button>
+            <button id="btn-quiz-hint" type="button" class="mini-link-btn is-accent">ดูเฉลย</button>
+            <button id="btn-quiz-skip" type="button" class="mini-link-btn">ข้าม</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bell-Ringer Practical Lab Exam Panel -->
+      <div id="bell-ringer-panel" class="bell-panel hidden">
+        <div id="bell-config-view" class="bell-view">
+          <div class="bell-config-row">
+            <span class="bell-config-label">จำนวนสถานี</span>
+            <div class="bell-chip-group">
+              <button type="button" class="overlay-chip is-active" data-bell-count="10">10 ข้อ</button>
+              <button type="button" class="overlay-chip" data-bell-count="15">15 ข้อ</button>
+              <button type="button" class="overlay-chip" data-bell-count="20">20 ข้อ</button>
+            </div>
+          </div>
+          <div class="bell-config-row">
+            <span class="bell-config-label">เวลาต่อสถานี</span>
+            <div class="bell-chip-group">
+              <button type="button" class="overlay-chip" data-bell-time="30">30 วิ</button>
+              <button type="button" class="overlay-chip is-active" data-bell-time="45">45 วิ</button>
+              <button type="button" class="overlay-chip" data-bell-time="60">60 วิ</button>
+            </div>
+          </div>
+          <div class="bell-config-actions">
+            <button id="btn-bell-mute" type="button" class="mini-link-btn">🔔 เสียงกริ๊ง: เปิด</button>
+            <button id="btn-bell-start" type="button" class="action-btn is-emerald">เริ่มสอบแล็บกริ๊ง</button>
+          </div>
+        </div>
+
+        <div id="bell-active-view" class="bell-view hidden">
+          <div class="bell-active-head">
+            <span id="bell-station-progress" class="stat-chip">สถานี 1 / 10</span>
+            <span id="bell-timer-val" class="bell-timer-badge">00:45</span>
+            <button id="btn-bell-stop" type="button" class="mini-link-btn is-accent">จบสอบ</button>
+          </div>
+          <div id="bell-station-prompt" class="banner-title">สถานีนี้ปักหมุดที่โครงสร้างใด?</div>
+          <div id="bell-choices-grid" class="quiz-choices-grid"></div>
+          <div class="bell-text-row">
+            <input id="bell-text-input" type="text" class="bell-text-input" placeholder="หรือพิมพ์คำตอบ (ไทย / English)..." autocomplete="off" />
+            <button id="btn-bell-text-submit" type="button" class="mini-link-btn is-accent">ส่งคำตอบ</button>
+          </div>
+          <div id="bell-feedback" class="quiz-feedback">เลือกตัวเลือกหรือพิมพ์คำตอบก่อนหมดเวลา</div>
+        </div>
+
+        <div id="bell-summary-view" class="bell-view hidden">
+          <div class="bell-summary-stats">
+            <span class="stat-chip is-green">คะแนน: <b id="bell-sum-score">0/10</b></span>
+            <span class="stat-chip is-amber">ผลสอบ: <b id="bell-sum-pct">0%</b></span>
+            <span class="stat-chip">เฉลี่ย: <b id="bell-sum-avg">0 วิ/ข้อ</b></span>
+          </div>
+          <div id="bell-wrong-list" class="bell-wrong-list custom-scroll"></div>
+          <div class="bell-config-actions">
+            <button id="btn-bell-export-anki" type="button" class="anki-btn hidden">Export ข้อที่ผิดเข้า Anki (.txt)</button>
+            <button id="btn-bell-retry" type="button" class="action-btn is-emerald">สอบชุดใหม่</button>
+          </div>
         </div>
       </div>
     </div>

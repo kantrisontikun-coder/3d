@@ -2497,3 +2497,187 @@ html[data-perf="lite"] .glass-surface {
     height: 13px;
   }
 }
+
+/* =========================================================================
+   17. BELL-RINGER LAB EXAM & REFERRED PAIN QUIZ (v3.0)
+   ========================================================================= */
+.quiz-direction-bar.is-3col {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.quiz-type-bar.is-4col {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.quiz-dir-btn.is-bell.is-active {
+  background: rgba(16, 185, 129, 0.22);
+  border-color: rgba(16, 185, 129, 0.55);
+  color: #6ee7b7;
+}
+
+.bell-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bell-view {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.bell-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bell-config-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.bell-chip-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bell-config-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.bell-active-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bell-timer-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 9999px;
+  background: rgba(16, 185, 129, 0.16);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  color: #6ee7b7;
+}
+
+.bell-timer-badge.is-warn {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(245, 158, 11, 0.55);
+  color: #fcd34d;
+}
+
+.bell-timer-badge.is-danger {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(244, 63, 94, 0.65);
+  color: #fda4af;
+}
+
+.bell-text-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bell-text-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.34);
+  color: #f4f4f5;
+  font-size: 11px;
+  font-family: inherit;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.bell-text-input:focus {
+  border-color: var(--accent-border);
+}
+
+.bell-summary-stats {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bell-wrong-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.bell-wrong-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 9px;
+  background: rgba(244, 63, 94, 0.10);
+  border: 1px solid rgba(244, 63, 94, 0.30);
+  color: #f4f4f5;
+  font-size: 11px;
+  text-align: left;
+  transition: background 0.14s ease;
+}
+
+.bell-wrong-item:hover {
+  background: rgba(244, 63, 94, 0.20);
+}
+
+.bell-wrong-main {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bell-wrong-main small {
+  color: var(--text-muted);
+}
+
+.bell-wrong-tag {
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #fda4af;
+}
+
+.bell-perfect-note {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.40);
+  color: #6ee7b7;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (max-width: 400px) {
+  .quiz-type-bar.is-4col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+

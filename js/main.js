@@ -9,6 +9,7 @@ import {
   getActiveModelGroup,
   getLastOrbitEndTime,
   placeSurfaceMarker,
+  smoothCameraTo,
 } from './engine/sceneManager.js';
 import { performSmartRaycast, intersectVisibleSurfaces, computeTrueSkinnedNormal } from './engine/raycastEngine.js';
 import { classifyTappedPoint, resolveZone3DPoint } from './engine/anatomyClassifier.js';
@@ -57,7 +58,9 @@ import {
   updateFeatureOverlays2D,
   cacheFeatureOverlayDimensions,
   markFeatureOverlaysDirty,
+  registerReferredPainLayerBuilder,
 } from './features/clinicalOverlay.js';
+import { createReferredPainLayerBuilder } from './features/referredPain.js';
 import {
   configurePrecisionResolver,
   registerPinOverrideResolver,
@@ -249,6 +252,14 @@ async function bootstrap() {
   });
   configurePinOverrideRuntime({ THREE, getActiveModelGroup });
   registerPinOverrideResolver(resolveOverriddenZone3DPoint);
+  registerReferredPainLayerBuilder(
+    createReferredPainLayerBuilder({
+      THREE,
+      getTorsoMetricsAtY,
+      placeSurfaceMarker,
+      smoothCameraTo,
+    })
+  );
 
   setLandmarkSelectHandler(handleInspectionResult);
   setOnCalibrationChanged(() => {

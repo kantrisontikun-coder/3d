@@ -877,6 +877,8 @@ export function clearFeatureOverlays() {
 
 let customLayerBuilder = null;
 
+let referredPainLayerBuilder = null;
+
 /**
  * Extension hook for Phase 2 Mastery Heatmap layer so it shares the same clean disposal & projection pipeline.
  */
@@ -884,11 +886,18 @@ export function registerHeatmapLayerBuilder(fn) {
   customLayerBuilder = fn;
 }
 
+/**
+ * Extension hook for Package C Referred Pain 3D layer so it shares clean disposal & projection pipeline.
+ */
+export function registerReferredPainLayerBuilder(fn) {
+  referredPainLayerBuilder = fn;
+}
+
 let featureOverlaysDirty = true;
 let lastFeatureCamSig = '';
 
 /**
- * Rebuilds active Multi-Layer 3D Maps (9 Abdominal Regions, Enhanced Dermatomes, Mastery Heatmap)
+ * Rebuilds active Multi-Layer 3D Maps (9 Abdominal Regions, Enhanced Dermatomes, Referred Pain, Mastery Heatmap)
  * and/or the independent Clinical Landmarks overlay from current Calibration Anchors.
  */
 export function rebuildFeatureOverlays() {
@@ -897,7 +906,11 @@ export function rebuildFeatureOverlays() {
 
   ensureSceneGroups();
   const mode = state.overlayMode;
-  const showMap = mode === 'abdomen9' || mode === 'dermatomes_pro' || mode === 'heatmap';
+  const showMap =
+    mode === 'abdomen9' ||
+    mode === 'dermatomes_pro' ||
+    mode === 'heatmap' ||
+    (mode === 'referred' && Boolean(referredPainLayerBuilder));
   const showLandmarks = Boolean(state.showClinicalLandmarks);
 
   if (!showMap && !showLandmarks) return;
@@ -912,6 +925,15 @@ export function rebuildFeatureOverlays() {
       buildAbdomenRegionsLayer();
     } else if (mode === 'dermatomes_pro') {
       buildEnhancedDermatomesLayer();
+    } else if (mode === 'referred' && referredPainLayerBuilder) {
+      referredPainLayerBuilder({
+        group: featureMapGroup,
+        addSurfacePinMesh,
+        createFeaturePin,
+        projectSurfaceRay,
+        resolveZone3DPoint,
+        onSelect: onFeatureSelectCb,
+      });
     } else if (mode === 'heatmap' && customLayerBuilder) {
       customLayerBuilder({
         group: featureMapGroup,

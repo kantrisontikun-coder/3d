@@ -90,6 +90,7 @@ import {
   syncPinOverrideCardUI,
 } from '../features/pinOverrides.js';
 import { getCurrentCardZoneId } from './infoCard.js';
+import { getReferredPainPattern } from '../features/referredPain.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
 
@@ -167,6 +168,18 @@ export function showOverlayInfoCard(kind, data) {
       pearlWrap.classList.remove('hidden');
       pearlLabel.textContent = 'สิ่งที่ตรวจพบสำคัญ: ';
       pearl.textContent = data.finding;
+    }
+  } else if (kind === 'referred_pro') {
+    if (kicker) kicker.textContent = `Referred Pain • ${data.spinalLevel}`;
+    if (title) title.textContent = data.name;
+    if (meta) {
+      meta.textContent = `${data.primaryLabel} → ร้าวไป: ${data.referredLabels.join(' • ')}`;
+    }
+    if (body) body.textContent = data.mechanism;
+    if (pearlWrap && pearlLabel && pearl) {
+      pearlWrap.classList.remove('hidden');
+      pearlLabel.textContent = 'Clinical Pearl: ';
+      pearl.textContent = data.pearl;
     }
   } else if (kind === 'referred') {
     if (kicker) kicker.textContent = 'Referred Pain Map';
@@ -276,12 +289,13 @@ export function refreshActiveOverlays() {
     state.landmarksDirty = true;
     cacheLandmarkDimensions();
     updateLandmarks2D();
-  } else if (state.overlayMode === 'exam' || state.overlayMode === 'referred' || state.overlayMode === 'dermatomes') {
+  } else if (state.overlayMode === 'exam' || state.overlayMode === 'dermatomes') {
     buildClinicalOverlay();
   }
   if (
     state.overlayMode === 'abdomen9' ||
     state.overlayMode === 'dermatomes_pro' ||
+    state.overlayMode === 'referred' ||
     state.overlayMode === 'heatmap' ||
     state.showClinicalLandmarks
   ) {
@@ -308,28 +322,28 @@ export function setOverlayMode(mode, { silent = false } = {}) {
     cacheLandmarkDimensions();
     updateLandmarks2D();
     if (!silent) showToast('แสดงจุดอ้างอิงพื้นฐาน 16 จุด (หมุนดูหน้า-หลังได้)');
-  } else if (mode === 'exam' || mode === 'referred' || mode === 'dermatomes') {
+  } else if (mode === 'exam' || mode === 'dermatomes') {
     if (state.quizMode) setQuizActive(false);
     document.getElementById('landmarks-layer')?.classList.add('hidden');
     document.getElementById('landmarks-lines')?.classList.add('hidden');
-
-    if (mode !== 'referred') {
-      hideOverlayInfoCard();
-    }
+    hideOverlayInfoCard();
     buildClinicalOverlay();
     if (!silent) {
       if (mode === 'exam') showToast('เปิดแผนที่จุดตรวจร่างกาย 15 จุด (กดที่หมุดเพื่ออ่านวิธีตรวจ)');
-      else if (mode === 'referred') showToast('เปิดแผนที่อาการปวดร้าวจากอวัยวะภายใน (Referred Pain)');
       else showToast('เปิดแผนที่แนวประสาทไขสันหลังสำคัญ (Dermatomes)');
     }
-  } else if (mode === 'abdomen9' || mode === 'dermatomes_pro' || mode === 'heatmap') {
+  } else if (mode === 'abdomen9' || mode === 'dermatomes_pro' || mode === 'referred' || mode === 'heatmap') {
     if (state.quizMode) setQuizActive(false);
     document.getElementById('landmarks-layer')?.classList.add('hidden');
     document.getElementById('landmarks-lines')?.classList.add('hidden');
     clearClinicalOverlays();
     document.getElementById('overlay-pins-layer')?.classList.add('hidden');
     document.getElementById('overlay-lines')?.classList.add('hidden');
-    hideOverlayInfoCard();
+    if (mode === 'referred') {
+      showOverlayInfoCard('referred_pro', getReferredPainPattern(state.referredOrgan));
+    } else {
+      hideOverlayInfoCard();
+    }
     if (!silent) {
       if (mode === 'abdomen9') {
         showToast(state.abdomenMapStyle === '4quadrants'
@@ -337,6 +351,8 @@ export function setOverlayMode(mode, { silent = false } = {}) {
           : 'เปิดแผนที่แบ่งช่องท้อง 9 ส่วน (9 Abdominal Regions)');
       } else if (mode === 'dermatomes_pro') {
         showToast('เปิดแผนที่ Dermatomes ระดับสำคัญ (C4–L3 + C6–T1 แขน)');
+      } else if (mode === 'referred') {
+        showToast('เปิดแผนที่อาการปวดร้าว 6 ระบบ (แตะโซนเพื่อดูกลไกเส้นประสาท)');
       } else {
         showToast('เปิดแผนที่จุดอ่อน (Mastery Heatmap)');
       }
@@ -354,6 +370,7 @@ export function setOverlayMode(mode, { silent = false } = {}) {
   if (
     mode === 'abdomen9' ||
     mode === 'dermatomes_pro' ||
+    mode === 'referred' ||
     mode === 'heatmap' ||
     state.showClinicalLandmarks
   ) {
@@ -826,7 +843,8 @@ export function bindUI() {
         setOverlayMode('referred');
       } else {
         syncOverlayMenuUI();
-        buildClinicalOverlay();
+        rebuildFeatureOverlays();
+        showOverlayInfoCard('referred_pro', getReferredPainPattern(state.referredOrgan));
       }
     });
   });

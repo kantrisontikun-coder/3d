@@ -12,15 +12,15 @@ export const state = {
 
   // Clinical Overlays state
   examFilter: 'all', // 'all' | 'heart' | 'pulse' | 'tender'
-  referredOrgan: 'heart', // 'heart' | 'gallbladder' | 'pancreas' | 'spleen' | 'kidney' | 'appendix'
+  referredOrgan: 'cardiac', // 'cardiac' | 'gallbladder' | 'appendix' | 'renal' | 'diaphragm' | 'pancreas'
   dermatomeFilter: 'all', // 'all' | 'C4' | 'T4' | 'T6' | 'T10' | 'L1' | 'L3' | 'arm'
   abdomenMapStyle: '9regions', // '9regions' | '4quadrants'
   showClinicalLandmarks: false,
   clinicalLandmarkFilter: 'all', // 'all' | 'cardiac' | 'pulse' | 'procedure'
 
   // Quiz & Study state
-  quizDirection: 'find_on_model', // 'find_on_model' | 'point_to_name'
-  quizType: 'direct', // 'direct' | 'vignette' | 'weak'
+  quizDirection: 'find_on_model', // 'find_on_model' | 'point_to_name' | 'bell_ringer'
+  quizType: 'direct', // 'direct' | 'vignette' | 'referred_case' | 'weak' | 'due_today'
   quizCategory: 'all',
   quizScore: 0,
   quizStreak: 0,
