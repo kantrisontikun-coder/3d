@@ -1,6 +1,7 @@
 import { state } from '../state.js';
 import { ATLAS_CATEGORIES } from '../data/anatomyZones.js';
 import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveSmartZone3DPoint } from '../features/precisionAnchors.js';
 import {
   getActiveModelGroup,
   placeSurfaceMarker,
@@ -133,7 +134,7 @@ export function renderAtlasList({ onClosePanels, showToast } = {}) {
     item.addEventListener('click', () => {
       navigateToAnatomyZone(zoneId, {
         getActiveModelGroup,
-        resolveZone3DPoint,
+        resolveZone3DPoint: (id) => resolveSmartZone3DPoint(id) || resolveZone3DPoint(id),
         placeSurfaceMarker,
         smoothCameraTo,
         showInfoCard,

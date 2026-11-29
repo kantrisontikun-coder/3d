@@ -10,8 +10,9 @@ import {
   getLastOrbitEndTime,
   placeSurfaceMarker,
 } from './engine/sceneManager.js';
-import { performSmartRaycast } from './engine/raycastEngine.js';
-import { classifyTappedPoint } from './engine/anatomyClassifier.js';
+import { performSmartRaycast, intersectVisibleSurfaces, computeTrueSkinnedNormal } from './engine/raycastEngine.js';
+import { classifyTappedPoint, resolveZone3DPoint } from './engine/anatomyClassifier.js';
+import { getTorsoMetricsAtY } from './engine/silhouetteProfiler.js';
 import {
   handleManualCalibrationTap,
   setOnCalibrationChanged,
@@ -57,6 +58,10 @@ import {
   cacheFeatureOverlayDimensions,
   markFeatureOverlaysDirty,
 } from './features/clinicalOverlay.js';
+import {
+  configurePrecisionResolver,
+  syncPrecisionFaceToAnchors,
+} from './features/precisionAnchors.js';
 
 const pointerMap = new Map();
 let gestureWasMulti = false;
@@ -211,8 +216,20 @@ async function bootstrap() {
   applyBackgroundStudio({ persist: false });
   await restoreCustomWallpaper();
 
+  configurePrecisionResolver({
+    THREE,
+    baseResolveZone3DPoint: resolveZone3DPoint,
+    intersectVisibleSurfaces,
+    computeTrueSkinnedNormal,
+    getTorsoMetricsAtY,
+    getActiveModelGroup,
+  });
+
   setLandmarkSelectHandler(handleInspectionResult);
-  setOnCalibrationChanged(() => refreshActiveOverlays());
+  setOnCalibrationChanged(() => {
+    syncPrecisionFaceToAnchors();
+    refreshActiveOverlays();
+  });
   bindUI();
   syncBackgroundStudioUI();
   initWorkspaceLayout();
@@ -254,6 +271,7 @@ async function bootstrap() {
     await loadSavedRecord(list[0], {
       showToast,
       onAfterFinalize: () => {
+        syncPrecisionFaceToAnchors();
         syncCalibrationSlidersUI();
         refreshLayerInspector();
         refreshSavedModelsUI();

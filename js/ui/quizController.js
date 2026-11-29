@@ -1,7 +1,8 @@
 import { state } from '../state.js';
 import { ANATOMY_ZONES, QUIZ_CATEGORIES, QUIZ_POOL } from '../data/anatomyZones.js';
 import { CLINICAL_VIGNETTES } from '../data/clinicalVignettes.js';
-import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveZone3DPoint as baseResolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveSmartZone3DPoint } from '../features/precisionAnchors.js';
 import {
   placeSurfaceMarker,
   smoothCameraTo,
@@ -17,6 +18,10 @@ import {
   buildWeakSpotZoneIds,
   updateZoneMasteryStat,
 } from '../features/quizEnhanced.js';
+
+function resolveZone3DPoint(zoneId) {
+  return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
+}
 
 let lastTappedQuizZone = null;
 let lastTappedQuizResult = null;

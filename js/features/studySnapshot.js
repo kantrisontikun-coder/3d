@@ -9,7 +9,12 @@ import {
   pinGroup,
   getActiveModelGroup,
 } from '../engine/sceneManager.js';
-import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveZone3DPoint as baseResolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveSmartZone3DPoint } from './precisionAnchors.js';
+
+function resolveZone3DPoint(zoneId) {
+  return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
+}
 
 const SAFARI_REVOKE_DELAY_MS = 30000;
 

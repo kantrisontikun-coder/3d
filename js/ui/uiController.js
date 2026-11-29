@@ -70,6 +70,10 @@ import {
   reloadZoneNotesFromStorage,
   syncZoneNoteUI,
 } from '../features/zoneNotes.js';
+import {
+  syncPrecisionFaceToAnchors,
+  resolveSmartZone3DPoint,
+} from '../features/precisionAnchors.js';
 import { getCurrentCardZoneId } from './infoCard.js';
 
 const DRAWER_IDS = ['saved-models-panel', 'offset-panel', 'bg-panel', 'atlas-panel', 'overlay-menu-panel'];
@@ -459,6 +463,7 @@ export async function refreshSavedModelsUI() {
         showToast,
         onAfterFinalize: () => {
           resetMatteClayOnModelChange();
+          syncPrecisionFaceToAnchors();
           syncCalibrationSlidersUI();
           refreshLayerInspector();
           refreshSavedModelsUI();
@@ -670,6 +675,7 @@ export function bindUI() {
 
   const onAfterFinalize = () => {
     resetMatteClayOnModelChange();
+    syncPrecisionFaceToAnchors();
     syncCalibrationSlidersUI();
     refreshLayerInspector();
     refreshSavedModelsUI();
@@ -1027,7 +1033,7 @@ export function bindUI() {
   registerHeatmapLayerBuilder(
     createMasteryHeatmapBuilder({
       getStudyStats: () => state.studyStats,
-      resolveZone3DPoint,
+      resolveZone3DPoint: (id) => resolveSmartZone3DPoint(id) || resolveZone3DPoint(id),
       placeSurfaceMarker,
       smoothCameraTo,
       showInfoCard,

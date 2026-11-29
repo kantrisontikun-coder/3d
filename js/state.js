@@ -70,6 +70,7 @@ export const state = {
   boneGroupMap: new Map(), // bone.uuid -> anatomical group string
   rigTopology: null,
   silhouetteProfile: null,
+  precisionAnchors: null,
   zTorsoMid: 0,
   calibBadgeText: 'Ready',
 

@@ -9,9 +9,14 @@ import {
   clearGroupDeep,
   requestRender,
 } from '../engine/sceneManager.js';
-import { resolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveZone3DPoint as baseResolveZone3DPoint } from '../engine/anatomyClassifier.js';
+import { resolveSmartZone3DPoint } from './precisionAnchors.js';
 import { getTorsoMetricsAtY } from '../engine/silhouetteProfiler.js';
 import { computeTrueSkinnedNormal, intersectVisibleSurfaces } from '../engine/raycastEngine.js';
+
+function resolveZone3DPoint(zoneId) {
+  return resolveSmartZone3DPoint(zoneId) || baseResolveZone3DPoint(zoneId);
+}
 
 export const CLINICAL_LANDMARK_GROUPS = {
   cardiac: { label: 'หัวใจ/ปอด', color: '#f43f5e', hex: 0xf43f5e },
